@@ -1,5 +1,202 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1793007114509,
+      "tag": "0000_platform_management_marketplace_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1793011376204,
+      "tag": "0001_privacy_tightening_and_levels",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793011988101,
+      "tag": "0002_restrict_comment_reads",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793012650517,
+      "tag": "0003_file_access_settings_phone",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793015754948,
+      "tag": "0004_block_disposable_emails",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793066965673,
+      "tag": "0005_chat_encryption_delete_premium",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793067031379,
+      "tag": "0006_payments_storage_policies",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793071715307,
+      "tag": "0007_credits_referrals_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793074557669,
+      "tag": "0008_apply_project_migrations",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793082717058,
+      "tag": "0009_fix_membership_policy_recursion",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793082978128,
+      "tag": "0010_creator_reads_own_conversation",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793083453856,
+      "tag": "0011_fix_messages_policy_recursion",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793084367773,
+      "tag": "0012_key_wrap_update_wrapped_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793089773640,
+      "tag": "0013_chat_presence_safety_and_clear",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1793089785699,
+      "tag": "0014_premium_unblock",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1793090523356,
+      "tag": "0015_report_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1793105952226,
+      "tag": "0016_member_reencrypt_message_bodies",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793106880087,
+      "tag": "0017_conversation_key_generations",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793107008045,
+      "tag": "0018_conversation_key_wrapper_pub",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793155057846,
+      "tag": "0019_developer_role_and_member_discovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1793156096948,
+      "tag": "0020_message_deliveries",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1793157862416,
+      "tag": "0021_add_profile_key_escrow",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1793168455023,
+      "tag": "0022_add_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1793243715412,
+      "tag": "0023_add_stickers_and_favorites",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1793262589470,
+      "tag": "0024_chat_preview_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1793262816387,
+      "tag": "0025_conversations_members_only_read",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1793264455834,
+      "tag": "0026_chat_delete_contacts_privacy",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1793264485334,
+      "tag": "0027_contacts_profile_visibility",
+      "breakpoints": true
+    }
+  ]
 }
