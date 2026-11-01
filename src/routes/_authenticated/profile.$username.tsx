@@ -3,19 +3,23 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Clapperboard,
+  Crown,
   Film,
   Grid3X3,
   Heart,
   Loader2,
+  Mail,
   MessageCircle,
   MonitorPlay,
   Pencil,
+  Phone,
   UserMinus,
   UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentProfile } from "@/hooks/use-current-user";
+import { usePremium } from "@/hooks/use-premium";
 import { formatCount, parseHashtags, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Award } from "lucide-react";
@@ -178,6 +182,7 @@ function ProfilePage() {
       {isMe && <VerificationCard />}
       {isMe && me && <BlockedUsersCard meId={me.id} />}
       {p.bio && <p className="mt-3 whitespace-pre-wrap px-4 text-sm">{p.bio}</p>}
+      {!isMe && <PremiumContactCard meId={me?.id} pid={p.id} username={p.username} />}
 
       <div className="mt-4 flex gap-6 px-4 text-sm">
         <span>
