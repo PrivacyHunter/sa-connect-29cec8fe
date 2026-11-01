@@ -473,14 +473,4 @@ DO $$ BEGIN
   ALTER PUBLICATION supabase_realtime ADD TABLE public.conversation_members;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
-DO $$ BEGIN
-  ALTER PUBLICATION supabase_realtime ADD TABLE public.message_deliveries;
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
-DO $$ BEGIN
-  ALTER PUBLICATION supabase_realtime ADD TABLE public.message_views;
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-
-DO $$ BEGIN
-  ALTER PUBLICATION supabase_realtime ADD TABLE public.message_deletes;
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
