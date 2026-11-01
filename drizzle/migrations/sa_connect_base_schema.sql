@@ -39,7 +39,6 @@ CREATE TABLE public.conversation_members (
   user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   joined_at timestamptz NOT NULL DEFAULT now(),
   last_read_at timestamptz,
-  deleted_at timestamptz,
   PRIMARY KEY (conversation_id, user_id)
 );
 
@@ -473,14 +472,4 @@ DO $$ BEGIN
   ALTER PUBLICATION supabase_realtime ADD TABLE public.conversation_members;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
-DO $$ BEGIN
-  ALTER PUBLICATION supabase_realtime ADD TABLE public.message_deliveries;
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
-DO $$ BEGIN
-  ALTER PUBLICATION supabase_realtime ADD TABLE public.message_views;
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-
-DO $$ BEGIN
-  ALTER PUBLICATION supabase_realtime ADD TABLE public.message_deletes;
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;

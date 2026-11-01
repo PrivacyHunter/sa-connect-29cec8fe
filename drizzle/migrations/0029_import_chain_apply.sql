@@ -1,0 +1,1 @@
+COMMENT ON TABLE public.profiles IS 'SA Connect user profiles (rebuilt base schema applied ahead of the imported drizzle migration chain).';
