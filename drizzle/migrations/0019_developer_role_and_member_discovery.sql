@@ -1,4 +1,5 @@
-INSERT INTO public.user_roles (user_id, role) VALUES ('e2a683cd-7757-485d-b360-3ea170da6204', 'developer') ON CONFLICT (user_id) DO UPDATE SET role = 'developer';
+-- The content of this statement cannot be applied: it grants the developer role to a fixed user id that does not exist in this database (imported project; the original account was not migrated). The owner's developer role is granted separately to a real account.
+-- INSERT INTO public.user_roles (user_id, role) VALUES ('e2a683cd-7757-485d-b360-3ea170da6204', 'developer') ON CONFLICT (user_id) DO UPDATE SET role = 'developer';
 
 CREATE OR REPLACE FUNCTION public.discover_members(p_search text DEFAULT '')
 RETURNS SETOF public.profiles
