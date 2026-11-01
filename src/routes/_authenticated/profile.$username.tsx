@@ -228,6 +228,73 @@ function ProfilePage() {
   );
 }
 
+/** Premium members can see another member's email and verified phone number. */
+function PremiumContactCard({ meId, pid, username }: { meId?: string; pid: string; username: string }) {
+  const { premium } = usePremium(meId);
+  const contact = useQuery({
+    queryKey: ["premium-contact", pid],
+    enabled: !!meId && !!pid && premium,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_premium_contact", { p_user: pid });
+      if (error) throw error;
+      return (Array.isArray(data) ? data[0] : data) as
+        | { email: string | null; phone: string | null; display_name: string | null; username: string | null }
+        | null;
+    },
+  });
+
+  if (!meId || !pid) return null;
+
+  // Locked state — a gold, premium-looking teaser card.
+  if (!premium) {
+    return (
+      <div className="relative mt-4 overflow-hidden rounded-2xl px-4 py-4 premium-card">
+        <div className="flex items-start gap-3">
+          <span className="premium-crown"><Crown className="h-5 w-5" /></span>
+          <div className="min-w-0 flex-1">
+            <h3 className="font-display text-sm font-semibold tracking-wide text-gold">Premium contact info</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              See @{username}'s email and verified phone number — exclusive to SA Connect Premium.
+            </p>
+            <Button asChild size="sm" variant="premium" className="mt-3">
+              <Link to="/premium">
+                <Crown className="mr-1 h-4 w-4" /> Unlock with Premium
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative mt-4 overflow-hidden rounded-2xl px-4 py-4 premium-card">
+      <div className="flex items-center gap-2">
+        <span className="premium-crown"><Crown className="h-4 w-4" /></span>
+        <h3 className="font-display text-sm font-semibold tracking-wide text-gold">Contact details</h3>
+      </div>
+      {contact.isLoading ? (
+        <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading contact details…
+        </p>
+      ) : contact.error || !contact.data ? (
+        <p className="mt-3 text-sm text-muted-foreground">Contact details are not available for this account.</p>
+      ) : (
+        <ul className="mt-3 space-y-2 text-sm">
+          <li className="flex items-center gap-2">
+            <Mail className="h-4 w-4 text-gold" />
+            {contact.data.email || <span className="text-muted-foreground">No email on this account</span>}
+          </li>
+          <li className="flex items-center gap-2">
+            <Phone className="h-4 w-4 text-gold" />
+            {contact.data.phone || <span className="text-muted-foreground">No verified phone number</span>}
+          </li>
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function MessageButton({ meId, otherId }: { meId: string; otherId: string }) {
   const navigate = useNavigateRouter();
   const [busy, setBusy] = useState(false);
