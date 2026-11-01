@@ -218,6 +218,13 @@
       "when": 1793550282948,
       "tag": "0030_storage_upload_own_folder",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1793550370735,
+      "tag": "0031_payment_settings_and_premium_contact",
+      "breakpoints": true
     }
   ]
 }

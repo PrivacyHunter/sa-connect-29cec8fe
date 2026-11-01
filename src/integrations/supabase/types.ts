@@ -1158,6 +1158,7 @@ export type Database = {
           instagram_url: string
           marquee: string[]
           payment_info: string
+          payments_enabled: boolean
           updated_at: string
           x_url: string
           youtube_url: string
@@ -1168,6 +1169,7 @@ export type Database = {
           instagram_url?: string
           marquee?: string[]
           payment_info?: string
+          payments_enabled?: boolean
           updated_at?: string
           x_url?: string
           youtube_url?: string
@@ -1178,6 +1180,7 @@ export type Database = {
           instagram_url?: string
           marquee?: string[]
           payment_info?: string
+          payments_enabled?: boolean
           updated_at?: string
           x_url?: string
           youtube_url?: string
@@ -1646,6 +1649,15 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      get_premium_contact: {
+        Args: { p_user: string }
+        Returns: {
+          display_name: string
+          email: string
+          phone: string
+          username: string
+        }[]
       }
       increment_video_views: {
         Args: { p_video_id: string }
