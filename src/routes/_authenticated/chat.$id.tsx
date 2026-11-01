@@ -270,6 +270,7 @@ function ConversationPage() {
         return true;
       });
       void markDelivered(visible);
+      void markSeen(visible);
       return Promise.all(visible.map(async (r) => ({ ...r, body: await decryptStoredText(id, mine, r.body) })));
     },
   });
@@ -317,6 +318,7 @@ function ConversationPage() {
           ]);
           // receipts: this device received the message, and an open chat means it was seen
           void markDelivered([row as unknown as Message]);
+          void markSeen([row as unknown as Message]);
           void supabase
             .from("conversation_members")
             .update({ last_read_at: new Date().toISOString() })
@@ -348,6 +350,21 @@ function ConversationPage() {
             (cur ?? []).map((m) =>
               m.id === row.message_id && !(m.message_deliveries ?? []).some((d) => d.user_id === row.user_id)
                 ? { ...m, message_deliveries: [...(m.message_deliveries ?? []), { user_id: row.user_id }] }
+                : m,
+            ),
+          );
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "message_views" },
+        (payload) => {
+          // Someone opened the chat and saw our message — patch the receipt live.
+          const row = payload.new as { message_id: string; user_id: string };
+          qc.setQueryData<Message[]>(["messages", id], (cur) =>
+            (cur ?? []).map((m) =>
+              m.id === row.message_id && !(m.message_views ?? []).some((v) => v.user_id === row.user_id)
+                ? { ...m, message_views: [...(m.message_views ?? []), { user_id: row.user_id }] }
                 : m,
             ),
           );
