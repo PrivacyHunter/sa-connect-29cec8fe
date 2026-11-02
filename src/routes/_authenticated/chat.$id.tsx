@@ -37,7 +37,8 @@ import { uploadFile } from "@/lib/media";
 import { decryptStoredText, encryptText, getKeyState, migrateConversationHistory, shareConversationKey, unlockWithPassword } from "@/lib/e2ee";
 import { canEditMessage, oneViewReopenable, seenCountFor, tickState, type TickState } from "@/lib/chat-rules";
 import { exportChatText, filterMessages, messageText, type ChatFilter } from "@/lib/chat-search";
-import { Reply, Search } from "lucide-react";
+import { BellRing, Reply, Search } from "lucide-react";
+import { SoundSettings } from "@/components/sound-settings";
 import { formatClockTime, formatDuration, formatLastSeen } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationMember, Message } from "@/lib/types";
@@ -199,6 +200,7 @@ function ConversationPage() {
   const [editText, setEditText] = useState("");
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [soundsOpen, setSoundsOpen] = useState(false);
   const [filter, setFilter] = useState<ChatFilter>({ keyword: "", date: "", senderId: "" });
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -271,11 +273,12 @@ function ConversationPage() {
         .from("messages")
         .select("*, profiles!messages_sender_id_fkey(*), message_deletes(user_id), message_views(user_id), message_deliveries(user_id)")
         .eq("conversation_id", id)
-        .order("created_at", { ascending: true })
+        .order("created_at", { ascending: false })
         .limit(300);
       if (error) throw error;
       const mine = me!.id;
-      const rows = (data ?? []) as unknown as Message[];
+      // newest 300, displayed oldest → newest
+      const rows = ((data ?? []) as unknown as Message[]).reverse();
       const visible = rows.filter((r) => {
         if (r.message_deletes?.some((d) => d.user_id === mine)) return false;
         // The database already hides an opened one-view message for non-premium
@@ -561,20 +564,54 @@ function ConversationPage() {
     qc.invalidateQueries({ queryKey: ["conversations"] });
   }
 
+  const fullHistory = useQuery({
+    queryKey: ["messages-full", id],
+    enabled: !!me && searchOpen,
+    staleTime: 30_000,
+    queryFn: () => loadFullHistory(),
+  });
+  async function loadFullHistory(): Promise<Message[]> {
+    const mine = me!.id;
+    const out: Message[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase
+        .from("messages")
+        .select("*, profiles!messages_sender_id_fkey(*), message_deletes(user_id), message_views(user_id)")
+        .eq("conversation_id", id)
+        .order("created_at", { ascending: true })
+        .range(from, from + 999);
+      if (error) throw error;
+      const rows = (data ?? []) as unknown as Message[];
+      for (const r of rows) {
+        if (r.message_deletes?.some((d) => d.user_id === mine)) continue;
+        if (r.one_view && r.sender_id !== mine) continue;
+        out.push({ ...r, body: await decryptStoredText(id, mine, r.body) });
+      }
+      if (rows.length < 1000) break;
+    }
+    return out;
+  }
   const allMessages = messages.data ?? [];
+  const historyMessages = fullHistory.data ?? allMessages;
   const byId = new Map(allMessages.map((m) => [m.id, m]));
   const filtering = !!(filter.keyword.trim() || filter.date || filter.senderId);
-  const results = filtering ? filterMessages(allMessages.filter((m) => !m.deleted_for_everyone), filter) : [];
+  const results = filtering ? filterMessages(historyMessages.filter((m) => !m.deleted_for_everyone), filter) : [];
 
   function jumpTo(messageId: string) {
+    if (!document.getElementById(`msg-${messageId}`)) { toast("This older message is shown in the search results above."); return; }
     document.getElementById(`msg-${messageId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     setHighlightId(messageId);
     setTimeout(() => setHighlightId((h) => (h === messageId ? null : h)), 2000);
   }
 
-  function exportChat() {
+  async function exportChat() {
     const name = title ?? "Chat";
-    const content = exportChatText(name, allMessages, ((m: Message) => (m.sender_id === me?.id ? "You" : m.profiles?.display_name ?? "Member")) as never);
+    const toastId = toast.loading("Preparing full chat export…");
+    let rows: Message[];
+    try { rows = await qc.fetchQuery({ queryKey: ["messages-full", id], queryFn: loadFullHistory, staleTime: 30_000 }); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Export failed", { id: toastId }); return; }
+    toast.dismiss(toastId);
+    const content = exportChatText(name, rows, ((m: Message) => (m.sender_id === me?.id ? "You" : m.profiles?.display_name ?? "Member")) as never);
     const url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
@@ -927,8 +964,11 @@ function ConversationPage() {
             <DropdownMenuItem onClick={() => setSearchOpen(true)}>
               <Search className="h-4 w-4" /> Search chat
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={exportChat}>
+            <DropdownMenuItem onClick={() => void exportChat()}>
               <Download className="h-4 w-4" /> Export chat
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setSoundsOpen(true)}>
+              <BellRing className="h-4 w-4" /> Notification sounds
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setWallpaperOpen(true)}>
               <Palette className="h-4 w-4" /> Chat wallpaper
@@ -999,6 +1039,13 @@ function ConversationPage() {
         </form>
       )}
 
+      <Dialog open={soundsOpen} onOpenChange={setSoundsOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Notification sounds</DialogTitle></DialogHeader>
+          <SoundSettings scope={id} />
+        </DialogContent>
+      </Dialog>
+
       {searchOpen && (
         <div className="space-y-2 border-b border-border bg-card px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -1012,7 +1059,7 @@ function ConversationPage() {
           </div>
           {filtering && (
             <div className="max-h-56 overflow-y-auto rounded-lg border border-border">
-              <p className="px-3 py-1.5 text-xs text-muted-foreground">{results.length} result{results.length === 1 ? "" : "s"}</p>
+              <p className="px-3 py-1.5 text-xs text-muted-foreground">{fullHistory.isFetching ? "Searching full history… " : ""}{results.length} result{results.length === 1 ? "" : "s"}</p>
               {results.slice().reverse().map((m) => (
                 <button key={m.id} type="button" onClick={() => jumpTo(m.id)} className="block w-full border-t border-border px-3 py-2 text-left text-sm hover:bg-secondary">
                   <span className="text-xs text-muted-foreground">{m.sender_id === me?.id ? "You" : m.profiles?.display_name} · {new Date(m.created_at).toLocaleString()}</span>
@@ -1553,7 +1600,7 @@ function MessageBubble({
         )}
         <div className={cn("mt-0.5 flex items-center justify-end gap-1 text-[10px]", stickerish ? "text-muted-foreground" : mine ? "text-primary-foreground/70" : "text-muted-foreground")}>
           {formatClockTime(message.created_at)}
-          {mine && <Ticks state={receipt} />}
+          {mine && <span className={cn(receipt === "seen" && "rounded-full bg-tick-seen-bg px-0.5")}><Ticks state={receipt} /></span>}
         </div>
       </div>
     </div>
@@ -1575,7 +1622,8 @@ function Ticks({ state }: { state: TickState }) {
   if (state === "sent") return <Check className="h-3.5 w-3.5" aria-label="Sent" />;
   return (
     <CheckCheck
-      className={cn("h-3.5 w-3.5", state === "seen" && "text-gold")}
+      className={cn("h-4 w-4", state === "seen" && "text-tick-seen opacity-100")}
+      strokeWidth={state === "seen" ? 3 : 2}
       aria-label={state === "seen" ? "Seen" : "Delivered"}
     />
   );

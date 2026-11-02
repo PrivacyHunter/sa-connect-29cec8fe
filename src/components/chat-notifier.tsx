@@ -3,7 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { decryptStoredText, ensureMyKeys } from "@/lib/e2ee";
-import { ensureNotificationPermission, playMessageSound, showNotification } from "@/lib/notify";
+import { toast } from "sonner";
+import { ensureNotificationPermission, getSoundPrefs, playMessageTone, showNotification, unlockAudio } from "@/lib/notify";
 import type { Conversation } from "@/lib/types";
 
 /** Global listener: ring + notify for new messages outside the open chat. */
@@ -15,6 +16,7 @@ export function ChatNotifier({ meId }: { meId: string | undefined }) {
     if (!meId) return;
     void ensureMyKeys(meId);
     void ensureNotificationPermission();
+    unlockAudio();
     const channel = supabase
       .channel(`notify-${meId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload) => {
@@ -46,8 +48,9 @@ export function ChatNotifier({ meId }: { meId: string | undefined }) {
             body ??
             ({ image: "📷 Photo", voice: "🎤 Voice note", file: "📎 File" } as Record<string, string>)[m.kind] ??
             "New message";
-          playMessageSound();
-          showNotification(title, text);
+          playMessageTone(getSoundPrefs(m.conversation_id).message);
+          const shown = document.hidden && showNotification(title, text, `msg-${m.conversation_id}`);
+          if (!shown) toast(title, { description: text });
         });
       })
       .subscribe();

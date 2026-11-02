@@ -3,7 +3,7 @@ import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
-import { playCallEnded, startIncomingRing, startOfflineTone, startOutgoingRing } from "@/lib/notify";
+import { getSoundPrefs, playCallEnded, showNotification, startOfflineTone, startOutgoingRing, startRingtoneById } from "@/lib/notify";
 import { useOnlineUsers } from "@/lib/presence";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
@@ -262,7 +262,8 @@ export function CallProvider({ meId, children }: { meId: string | null | undefin
     if (status === "calling") {
       stopRingRef.current = offline ? startOfflineTone() : startOutgoingRing();
     } else if (status === "ringing") {
-      stopRingRef.current = startIncomingRing(kind === "video");
+      stopRingRef.current = startRingtoneById(getSoundPrefs(convRef.current).ring);
+      showNotification(`Incoming ${kind === "video" ? "video" : "voice"} call`, peerRef.current?.name ?? "Someone is calling", `call-${convRef.current}`);
     } else {
       stopRingRef.current?.();
       stopRingRef.current = null;
