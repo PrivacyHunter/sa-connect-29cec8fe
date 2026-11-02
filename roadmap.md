@@ -1,5 +1,11 @@
 # Roadmap
 
+## Current request
+- [ ] Check reported mobile-hook error.
+- [ ] Add user-controlled last-seen and contact privacy with enforced protection.
+- [ ] Add premium members list, expiry, grant and revoke controls.
+- [ ] Verify privacy rules and premium controls.
+
 ## Completed
 - [x] E2EE key convergence: creator-owns-key + queued rotation broadcast (src/lib/e2ee.ts)
 - [x] Scenario A: live chat + same-context reload decryption (two accounts)
