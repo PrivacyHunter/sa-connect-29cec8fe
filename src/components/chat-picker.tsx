@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-const EmojiPicker = lazy(() => import("emoji-picker-react"));
+const EmojiPicker = lazy(() => import("@/components/full-emoji-picker"));
 
 type Props = {
   meId: string;
@@ -117,7 +117,7 @@ export function ChatPicker({ meId, onEmoji, onSticker, onGif }: Props) {
 
         <TabsContent value="emoji" className="mt-1 overflow-hidden">
           <Suspense fallback={<Loader2 className="m-4 h-5 w-5 animate-spin" />}>
-            <EmojiPicker width="100%" height={380} lazyLoadEmojis onEmojiClick={(selection) => onEmoji(selection.emoji)} previewConfig={{ showPreview: false }} />
+            <EmojiPicker onEmoji={onEmoji} />
           </Suspense>
         </TabsContent>
 

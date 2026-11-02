@@ -239,6 +239,13 @@
       "when": 1793602936546,
       "tag": "0033_user_visibility_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1793603013724,
+      "tag": "0034_enforce_hidden_last_seen",
+      "breakpoints": true
     }
   ]
 }
