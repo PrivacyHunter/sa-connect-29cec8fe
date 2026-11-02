@@ -36,7 +36,7 @@ export function NewChatDialog({
   const [busy, setBusy] = useState(false);
 
   const results = useQuery({
-    queryKey: ["profile-search", search],
+    queryKey: ["profile-search", meId, search],
     queryFn: async (): Promise<Profile[]> => {
       // Active members (recently online first), filtered by name/username.
       const s = search.trim().replace(/^@/, "").replace(/[^a-zA-Z0-9_ ]/g, "");
@@ -75,10 +75,11 @@ export function NewChatDialog({
         .select("id")
         .single();
       if (error) throw error;
-      await supabase.from("conversation_members").insert([
+      const { error: memberError } = await supabase.from("conversation_members").insert([
         { conversation_id: conv.id, user_id: meId },
         { conversation_id: conv.id, user_id: otherId },
       ]);
+      if (memberError) throw memberError;
       qc.invalidateQueries({ queryKey: ["conversations"] });
       navigate({ to: "/chat/$id", params: { id: conv.id } });
       onOpenChange(false);
@@ -149,7 +150,7 @@ export function NewChatDialog({
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search your contacts by name or @username"
+            placeholder="Search members by name or @username"
             className="pl-9"
           />
         </div>
@@ -158,14 +159,15 @@ export function NewChatDialog({
           {results.isLoading && <p className="p-2 text-sm text-muted-foreground">Searching…</p>}
           {results.data?.length === 0 && (
             <p className="p-2 text-sm text-muted-foreground">
-              No contacts found. Invite friends from the Contacts page — only your saved contacts, referral
-              connections and people you already chat with appear here.
+              No members found.
             </p>
           )}
+          {results.error && <p role="alert" className="p-2 text-sm text-destructive">Could not load members. {results.error.message}</p>}
           {results.data?.map((p) => {
             const isSelected = selected.has(p.id);
             return (
-              <button
+              <Button
+                variant="ghost"
                 key={p.id}
                 onClick={() => (tab === "dm" ? openDm(p.id) : toggle(p.id))}
                 disabled={busy}
@@ -184,7 +186,7 @@ export function NewChatDialog({
                 ) : (
                   isSelected && <span className="text-sm font-semibold text-gold">✓</span>
                 )}
-              </button>
+              </Button>
             );
           })}
         </div>

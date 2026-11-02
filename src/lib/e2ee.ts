@@ -740,12 +740,12 @@ export async function migrateConversationHistory(conversationId: string, meId: s
 
     const { data: msgs } = await supabase
       .from("messages")
-      .select("id, body")
+      .select("id, body, edited_at")
       .eq("conversation_id", conversationId)
       .like("body", "enc:%")
       .limit(300);
     let migrated = 0;
-    for (const m of (msgs ?? []) as { id: string; body: string }[]) {
+    for (const m of (msgs ?? []) as { id: string; body: string; edited_at: string | null }[]) {
       const packed = unpack(m.body);
       if (!packed) continue;
       for (const k of candidates.values()) {
@@ -753,7 +753,9 @@ export async function migrateConversationHistory(conversationId: string, meId: s
           const plain = await subtle().decrypt({ name: "AES-GCM", iv: packed.iv }, k, packed.data);
           const iv = crypto.getRandomValues(new Uint8Array(12));
           const ct = await subtle().encrypt({ name: "AES-GCM", iv }, currentKey, plain);
-          const { error } = await supabase.from("messages").update({ body: pack(iv, ct) }).eq("id", m.id);
+          // Append a recovery ciphertext; never overwrite the canonical message
+          // or bypass the server-enforced user-edit deadline.
+          const { error } = await supabase.from("message_key_copies").insert({ message_id: m.id, wrapped_by: meId, body: pack(iv, ct), version_at: m.edited_at });
           if (!error) migrated++;
           break;
         } catch {

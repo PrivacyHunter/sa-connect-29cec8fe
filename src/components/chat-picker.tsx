@@ -1,14 +1,16 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Heart, ImagePlus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadFile } from "@/lib/media";
 import { useMediaSrc } from "@/hooks/use-media-url";
-import { EMOJIS, GIF_PACK, addRecentSticker, getRecentStickers } from "@/lib/stickers";
+import { GIF_PACK, addRecentSticker, getRecentStickers } from "@/lib/stickers";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+
+const EmojiPicker = lazy(() => import("emoji-picker-react"));
 
 type Props = {
   meId: string;
@@ -113,20 +115,10 @@ export function ChatPicker({ meId, onEmoji, onSticker, onGif }: Props) {
           <TabsTrigger value="gif">GIFs</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="emoji" className="mt-1 max-h-64 overflow-y-auto px-2 pb-2">
-          <div className="grid grid-cols-8 gap-0.5">
-            {EMOJIS.map((e) => (
-              <button
-                key={e}
-                type="button"
-                className="flex h-8 w-8 items-center justify-center rounded text-xl hover:bg-accent"
-                onClick={() => onEmoji(e)}
-                aria-label={`Insert ${e}`}
-              >
-                {e}
-              </button>
-            ))}
-          </div>
+        <TabsContent value="emoji" className="mt-1 overflow-hidden">
+          <Suspense fallback={<Loader2 className="m-4 h-5 w-5 animate-spin" />}>
+            <EmojiPicker width="100%" height={380} lazyLoadEmojis onEmojiClick={(selection) => onEmoji(selection.emoji)} previewConfig={{ showPreview: false }} />
+          </Suspense>
         </TabsContent>
 
         <TabsContent value="stickers" className="mt-1 max-h-72 space-y-3 overflow-y-auto px-3 pb-3">

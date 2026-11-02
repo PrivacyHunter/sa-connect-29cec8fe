@@ -21,6 +21,11 @@ export function oneViewReopenable(hasViewed: boolean, viewerPremium: boolean): b
 
 export type TickState = "sent" | "delivered" | "seen";
 
+export function canEditMessage(viewerId: string, message: { sender_id: string; created_at: string; kind: string; deleted_for_everyone: boolean; one_view: boolean }, now = Date.now()): boolean {
+  const elapsed = now - new Date(message.created_at).getTime();
+  return viewerId === message.sender_id && message.kind === "text" && !message.deleted_for_everyone && !message.one_view && elapsed >= 0 && elapsed < 15 * 60 * 1000;
+}
+
 /**
  * Count how many other members have seen a message. Seen is tracked per message
  * with view rows (robust against device clock skew), with a fallback to the
