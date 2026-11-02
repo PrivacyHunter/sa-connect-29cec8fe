@@ -561,6 +561,29 @@ function ConversationPage() {
     qc.invalidateQueries({ queryKey: ["conversations"] });
   }
 
+  const allMessages = messages.data ?? [];
+  const byId = new Map(allMessages.map((m) => [m.id, m]));
+  const filtering = !!(filter.keyword.trim() || filter.date || filter.senderId);
+  const results = filtering ? filterMessages(allMessages.filter((m) => !m.deleted_for_everyone), filter) : [];
+
+  function jumpTo(messageId: string) {
+    document.getElementById(`msg-${messageId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightId(messageId);
+    setTimeout(() => setHighlightId((h) => (h === messageId ? null : h)), 2000);
+  }
+
+  function exportChat() {
+    const name = title ?? "Chat";
+    const content = exportChatText(name, allMessages, ((m: Message) => (m.sender_id === me?.id ? "You" : m.profiles?.display_name ?? "Member")) as never);
+    const url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${name.replace(/[^\w-]+/g, "_")}-chat.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Chat exported");
+  }
+
   function insertEmoji(emoji: string) {
     setText((t) => t + emoji);
     setActivity("typing");
