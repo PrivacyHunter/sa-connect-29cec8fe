@@ -232,6 +232,13 @@
       "when": 1793602744017,
       "tag": "0032_chat_discovery_and_time_limited_edits",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1793602936546,
+      "tag": "0033_user_visibility_preferences",
+      "breakpoints": true
     }
   ]
 }

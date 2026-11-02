@@ -1478,6 +1478,32 @@ export type Database = {
           },
         ]
       }
+      user_privacy: {
+        Row: {
+          show_contact_details: boolean
+          show_last_seen: boolean
+          user_id: string
+        }
+        Insert: {
+          show_contact_details?: boolean
+          show_last_seen?: boolean
+          user_id: string
+        }
+        Update: {
+          show_contact_details?: boolean
+          show_last_seen?: boolean
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_privacy_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_reports: {
         Row: {
           conversation_id: string
