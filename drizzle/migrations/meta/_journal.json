@@ -225,6 +225,13 @@
       "when": 1793550370735,
       "tag": "0031_payment_settings_and_premium_contact",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1793602744017,
+      "tag": "0032_chat_discovery_and_time_limited_edits",
+      "breakpoints": true
     }
   ]
 }
