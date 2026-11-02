@@ -45,6 +45,7 @@ export interface ConversationMember {
 
 export interface Message {
   edited_at?: string | null;
+  reply_to_id?: string | null;
   id: string;
   conversation_id: string;
   sender_id: string;
