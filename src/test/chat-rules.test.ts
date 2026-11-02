@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canDeleteForEveryone, isPremium, messageVisibleTo, oneViewReopenable, tickState } from "@/lib/chat-rules";
+import { canDeleteForEveryone, isPremium, messageVisibleTo, oneViewReopenable, seenCountFor, tickState } from "@/lib/chat-rules";
 
 describe("chat rules", () => {
   it("premium is active only while the subscription is valid", () => {

@@ -32,7 +32,7 @@ import { usePremium } from "@/hooks/use-premium";
 import { useMediaSrc } from "@/hooks/use-media-url";
 import { uploadFile } from "@/lib/media";
 import { decryptStoredText, encryptText, getKeyState, migrateConversationHistory, shareConversationKey, unlockWithPassword } from "@/lib/e2ee";
-import { oneViewReopenable, tickState, type TickState } from "@/lib/chat-rules";
+import { oneViewReopenable, seenCountFor, tickState, type TickState } from "@/lib/chat-rules";
 import { formatClockTime, formatDuration, formatLastSeen } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationMember, Message } from "@/lib/types";
