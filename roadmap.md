@@ -1,6 +1,10 @@
 # Roadmap
 
 ## Current request
+- [ ] Fix new-member chat discovery.
+- [ ] Allow own-message edits within 15 minutes; premium members can read originals.
+- [ ] Add image crop and selectable video trimming before sending.
+- [ ] Expand to the full Unicode emoji picker.
 - [ ] Check reported mobile-hook error.
 - [ ] Add user-controlled last-seen and contact privacy with enforced protection.
 - [ ] Add premium members list, expiry, grant and revoke controls.
