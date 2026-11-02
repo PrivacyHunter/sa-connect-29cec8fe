@@ -170,7 +170,7 @@ export function showNotification(title: string, body: string, tag?: string) {
     new Notification(title, { body, icon: "/favicon.png", ...(tag ? { tag } : {}), requireInteraction: tag?.startsWith("call") ?? false });
     return true;
   } catch {
-    /* ignore */
+    return false;
   }
 }
 
