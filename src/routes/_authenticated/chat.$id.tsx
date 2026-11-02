@@ -1225,11 +1225,7 @@ function MessageBubble({
   // falling back to the reader's last_read_at for older messages.
   const others = members.filter((m) => m.user_id !== meId);
   const deliveredCount = others.filter((o) => (message.message_deliveries ?? []).some((d) => d.user_id === o.user_id)).length;
-  const seenCount = others.filter(
-    (o) =>
-      (message.message_views ?? []).some((v) => v.user_id === o.user_id) ||
-      (o.last_read_at && new Date(o.last_read_at).getTime() >= new Date(message.created_at).getTime()),
-  ).length;
+  const seenCount = seenCountFor(message, others);
   const receipt = tickState(others.length, deliveredCount, seenCount);
 
   async function openOneView() {

@@ -22,6 +22,22 @@ export function oneViewReopenable(hasViewed: boolean, viewerPremium: boolean): b
 export type TickState = "sent" | "delivered" | "seen";
 
 /**
+ * Count how many other members have seen a message. Seen is tracked per message
+ * with view rows (robust against device clock skew), with a fallback to the
+ * reader's last_read_at timestamp for older messages.
+ */
+export function seenCountFor(
+  message: { created_at: string; message_views?: { user_id: string }[] | null },
+  others: { user_id: string; last_read_at?: string | null }[],
+): number {
+  return others.filter(
+    (o) =>
+      (message.message_views ?? []).some((v) => v.user_id === o.user_id) ||
+      (!!o.last_read_at && new Date(o.last_read_at).getTime() >= new Date(message.created_at).getTime()),
+  ).length;
+}
+
+/**
  * WhatsApp-style receipt for an outgoing message: one tick once sent, two ticks
  * once every other member's device received it, colored ticks once everyone saw it.
  */
