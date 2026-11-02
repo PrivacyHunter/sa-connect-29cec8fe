@@ -40,6 +40,8 @@
   --color-ring: var(--ring);
   --color-gold: var(--gold);
   --color-gold-deep: var(--gold-deep);
+  --color-tick-seen: var(--tick-seen);
+  --color-tick-seen-bg: var(--tick-seen-bg);
   --color-glass: var(--glass);
   --color-glass-border: var(--glass-border);
 }
@@ -67,6 +69,8 @@
   --ring: oklch(0.65 0.14 210);
   --gold: oklch(0.65 0.14 210);
   --gold-deep: oklch(0.60 0.25 325);
+  --tick-seen: oklch(0.52 0.24 258);
+  --tick-seen-bg: oklch(1 0 0 / 0.92);
   --glass: oklch(1 0 0 / 78%);
   --glass-border: oklch(0.929 0.013 255.508 / 80%);
   --shadow-glow: 0 8px 30px -12px color-mix(in oklab, var(--gold) 45%, transparent);
@@ -95,6 +99,8 @@
   --ring: oklch(0.85 0.15 195);
   --gold: oklch(0.85 0.15 195);
   --gold-deep: oklch(0.65 0.14 210);
+  --tick-seen: oklch(0.50 0.24 258);
+  --tick-seen-bg: oklch(0.98 0.01 250 / 0.95);
   --glass: oklch(0.17 0.012 260 / 80%);
   --glass-border: oklch(1 0 0 / 9%);
   --shadow-glow: 0 8px 30px -10px color-mix(in oklab, var(--gold) 55%, transparent);

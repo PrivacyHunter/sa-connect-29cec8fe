@@ -34,6 +34,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { EditProfileDialog } from "@/components/edit-profile-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { PrivacySettings } from "@/components/privacy-settings";
+import { SoundSettings } from "@/components/sound-settings";
 
 export const Route = createFileRoute("/_authenticated/profile/$username")({
   head: () => ({
@@ -182,6 +183,7 @@ function ProfilePage() {
       )}
       {isMe && <VerificationCard />}
       {isMe && me && <PrivacySettings userId={me.id} />}
+      {isMe && me && <div className="rounded-2xl border border-border bg-card p-4"><SoundSettings scope="default" /></div>}
       {isMe && me && <BlockedUsersCard meId={me.id} />}
       {p.bio && <p className="mt-3 whitespace-pre-wrap px-4 text-sm">{p.bio}</p>}
       {!isMe && <PremiumContactCard meId={me?.id} pid={p.id} username={p.username} />}
