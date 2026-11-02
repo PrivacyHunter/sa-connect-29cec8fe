@@ -113,6 +113,14 @@ function PremiumPage() {
         </ul>
       </section>
 
+      {settings?.payments_enabled === false ? (
+        <section className="rounded-md border border-glass-border glass p-6 text-center">
+          <h2 className="font-display text-xl font-semibold text-gold">Subscriptions paused</h2>
+          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+            New Premium subscriptions are temporarily unavailable. Check back soon — your account stays exactly as it is.
+          </p>
+        </section>
+      ) : (
       <section className="rounded-md border border-glass-border glass p-6">
         <h2 className="font-semibold">How to pay</h2>
         {settings?.payment_info ? (
@@ -144,6 +152,7 @@ function PremiumPage() {
           </Button>
         </form>
       </section>
+      )}
 
       {requests.data && requests.data.length > 0 && (
         <section className="rounded-md border border-glass-border glass p-6">

@@ -229,7 +229,7 @@ function ProfilePage() {
 }
 
 /** Premium members can see another member's email and verified phone number. */
-function PremiumContactCard({ meId, pid, username }: { meId?: string; pid: string; username: string }) {
+function PremiumContactCard({ meId, pid, username }: { meId: string | undefined; pid: string; username: string }) {
   const { premium } = usePremium(meId);
   const contact = useQuery({
     queryKey: ["premium-contact", pid],
