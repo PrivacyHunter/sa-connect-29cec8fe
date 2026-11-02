@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useNavigate, createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -19,6 +19,9 @@ import {
   Paperclip,
   Pin,
   Play,
+  Pencil,
+  Crop,
+  Scissors,
   Send,
   SmilePlus,
   Trash2,
@@ -32,7 +35,7 @@ import { usePremium } from "@/hooks/use-premium";
 import { useMediaSrc } from "@/hooks/use-media-url";
 import { uploadFile } from "@/lib/media";
 import { decryptStoredText, encryptText, getKeyState, migrateConversationHistory, shareConversationKey, unlockWithPassword } from "@/lib/e2ee";
-import { oneViewReopenable, seenCountFor, tickState, type TickState } from "@/lib/chat-rules";
+import { canEditMessage, oneViewReopenable, seenCountFor, tickState, type TickState } from "@/lib/chat-rules";
 import { formatClockTime, formatDuration, formatLastSeen } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationMember, Message } from "@/lib/types";
@@ -71,6 +74,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { ChatPicker } from "@/components/chat-picker";
+
+const AttachmentEditor = lazy(() => import("@/components/attachment-editor").then(m => ({ default: m.AttachmentEditor })));
 
 type Wallpaper = { kind: "preset"; id: string } | { kind: "image"; path: string };
 
@@ -187,6 +192,9 @@ function ConversationPage() {
   const [recording, setRecording] = useState(false);
   const [oneView, setOneView] = useState(false);
   const [pending, setPending] = useState<{ file: File; kind: "image" | "file"; url: string } | null>(null);
+  const [attachmentEditing, setAttachmentEditing] = useState(false);
+  const [editing, setEditing] = useState<Message | null>(null);
+  const [editText, setEditText] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -271,7 +279,14 @@ function ConversationPage() {
       });
       void markDelivered(visible);
       void markSeen(visible);
-      return Promise.all(visible.map(async (r) => ({ ...r, body: await decryptStoredText(id, mine, r.body) })));
+      return Promise.all(visible.map(async (r) => {
+        let body = await decryptStoredText(id, mine, r.body);
+        if (!body && r.body?.startsWith("enc:")) {
+          const copies = await supabase.from("message_key_copies").select("body").eq("message_id", r.id);
+          for (const copy of copies.data ?? []) { body = await decryptStoredText(id, mine, copy.body); if (body) break; }
+        }
+        return { ...r, body };
+      }));
     },
   });
 
@@ -605,6 +620,21 @@ function ConversationPage() {
   function cancelPending() {
     if (pending) URL.revokeObjectURL(pending.url);
     setPending(null);
+    setAttachmentEditing(false);
+  }
+
+  async function saveEdit() {
+    if (!me || !editing || !editText.trim()) return;
+    setBusy(true);
+    try {
+      const body = await encryptText(id, me.id, editText.trim());
+      const { error } = await supabase.rpc("edit_own_text_message", { p_message: editing.id, p_body: body });
+      if (error) throw error;
+      await qc.invalidateQueries({ queryKey: ["messages", id] });
+      await qc.invalidateQueries({ queryKey: ["message-edit-history", editing.id] });
+      setEditing(null);
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not edit message"); }
+    finally { setBusy(false); }
   }
 
   async function sendPending() {
@@ -951,6 +981,7 @@ function ConversationPage() {
             onDeleteForMe={deleteForMe}
             onDeleteForEveryone={deleteForEveryone}
             onSaveSticker={(p) => void saveSticker(p)}
+            onEdit={(message) => { setEditing(message); setEditText(message.body ?? ""); }}
           />
         ))}
         {activityLabel && (
@@ -977,6 +1008,7 @@ function ConversationPage() {
             )}
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{pending.file.name}</p>
+              {(pending.kind === "image" || pending.file.type.startsWith("video/")) && <Button type="button" size="sm" variant="outline" className="mt-1" onClick={() => setAttachmentEditing(true)}>{pending.kind === "image" ? <Crop className="mr-1 h-4 w-4" /> : <Scissors className="mr-1 h-4 w-4" />}{pending.kind === "image" ? "Crop" : "Trim"}</Button>}
               <Button
                 type="button"
                 size="sm"
@@ -1140,6 +1172,8 @@ function ConversationPage() {
         </DialogContent>
       </Dialog>
 
+      {pending && attachmentEditing && <Suspense fallback={<p className="p-4">Loading attachment…</p>}><AttachmentEditor file={pending.file} url={pending.url} onClose={() => setAttachmentEditing(false)} onApply={file => { URL.revokeObjectURL(pending.url); setPending({ file, kind: file.type.startsWith("image/") ? "image" : "file", url: URL.createObjectURL(file) }); }} /></Suspense>}
+      <Dialog open={!!editing} onOpenChange={open => { if (!open && !busy) setEditing(null); }}><DialogContent><DialogHeader><DialogTitle>Edit message</DialogTitle></DialogHeader><Textarea aria-label="Edited message" value={editText} onChange={e => setEditText(e.target.value)} maxLength={10000} /><DialogFooter><Button variant="ghost" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button><Button disabled={busy || !editText.trim()} onClick={saveEdit}>Save changes</Button></DialogFooter></DialogContent></Dialog>
       <Dialog open={wallpaperOpen} onOpenChange={setWallpaperOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -1198,6 +1232,7 @@ function MessageBubble({
   onDeleteForMe,
   onDeleteForEveryone,
   onSaveSticker,
+  onEdit,
 }: {
   message: Message;
   mine: boolean;
@@ -1207,6 +1242,7 @@ function MessageBubble({
   onDeleteForMe: (id: string) => void;
   onDeleteForEveryone: (id: string) => void;
   onSaveSticker: (mediaPath: string) => void;
+  onEdit: (message: Message) => void;
 }) {
   // Stickers and GIFs from the built-in pack are plain asset URLs, not storage paths.
   const storagePath = message.media_url?.startsWith("/") ? null : message.media_url;
@@ -1257,6 +1293,7 @@ function MessageBubble({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align={mine ? "end" : "start"}>
+          {message.body && canEditMessage(meId, message) && <DropdownMenuItem onClick={() => onEdit(message)}><Pencil className="h-4 w-4" /> Edit message</DropdownMenuItem>}
           <DropdownMenuItem onClick={() => onDeleteForMe(message.id)}>
             <Trash2 className="h-4 w-4" /> Delete for me
           </DropdownMenuItem>
@@ -1313,6 +1350,7 @@ function MessageBubble({
         ) : (
           <>
             {message.kind === "text" && <p className="whitespace-pre-wrap break-words">{message.body ?? "(encrypted message)"}</p>}
+            {message.edited_at && <div className="mt-1 text-xs opacity-75">Edited{premium && <MessageEditHistory message={message} meId={meId} />}</div>}
             {message.kind === "image" &&
               (mediaSrc ? (
                 <span className="relative block">
@@ -1430,6 +1468,16 @@ function MessageBubble({
 }
 
 /** Sent / delivered / seen ticks for outgoing messages. Gold reads well in both themes. */
+function MessageEditHistory({ message, meId }: { message: Message; meId: string }) {
+  const [open, setOpen] = useState(false);
+  const history = useQuery({ queryKey: ["message-edit-history", message.id, meId, message.edited_at], enabled: open, queryFn: async () => {
+    const { data, error } = await supabase.from("message_edit_history").select("id,body,edited_at").eq("message_id", message.id).order("edited_at");
+    if (error) throw error;
+    return Promise.all((data ?? []).map(async row => ({ ...row, body: await decryptStoredText(message.conversation_id, meId, row.body) })));
+  } });
+  return <><Button variant="ghost" size="sm" onClick={() => setOpen(true)}>View originals</Button><Dialog open={open} onOpenChange={setOpen}><DialogContent><DialogHeader><DialogTitle>Message history · Premium</DialogTitle></DialogHeader><div className="max-h-80 space-y-4 overflow-y-auto">{history.isLoading && <p>Loading…</p>}{history.error && <p role="alert">History is unavailable.</p>}{history.data?.map((row, i) => <div key={row.id}><p className="text-xs text-muted-foreground">{i === 0 ? "Original" : "Previous version"} · {new Date(row.edited_at).toLocaleString()}</p><p className="whitespace-pre-wrap break-words">{row.body ?? "Encrypted original unavailable on this device"}</p></div>)}<div><p className="text-xs text-muted-foreground">Current message</p><p className="whitespace-pre-wrap break-words">{message.body}</p></div></div></DialogContent></Dialog></>;
+}
+
 function Ticks({ state }: { state: TickState }) {
   if (state === "sent") return <Check className="h-3.5 w-3.5" aria-label="Sent" />;
   return (

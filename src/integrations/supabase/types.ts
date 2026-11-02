@@ -653,6 +653,67 @@ export type Database = {
           },
         ]
       }
+      message_edit_history: {
+        Row: {
+          body: string
+          edited_at: string
+          id: string
+          message_id: string
+        }
+        Insert: {
+          body: string
+          edited_at?: string
+          id?: string
+          message_id: string
+        }
+        Update: {
+          body?: string
+          edited_at?: string
+          id?: string
+          message_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "message_edit_history_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      message_key_copies: {
+        Row: {
+          body: string
+          id: string
+          message_id: string
+          version_at: string | null
+          wrapped_by: string
+        }
+        Insert: {
+          body: string
+          id?: string
+          message_id: string
+          version_at?: string | null
+          wrapped_by: string
+        }
+        Update: {
+          body?: string
+          id?: string
+          message_id?: string
+          version_at?: string | null
+          wrapped_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "message_key_copies_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       message_views: {
         Row: {
           message_id: string
@@ -693,6 +754,7 @@ export type Database = {
           created_at: string
           deleted_for_everyone: boolean
           duration_seconds: number | null
+          edited_at: string | null
           file_name: string | null
           id: string
           kind: string
@@ -706,6 +768,7 @@ export type Database = {
           created_at?: string
           deleted_for_everyone?: boolean
           duration_seconds?: number | null
+          edited_at?: string | null
           file_name?: string | null
           id?: string
           kind?: string
@@ -719,6 +782,7 @@ export type Database = {
           created_at?: string
           deleted_for_everyone?: boolean
           duration_seconds?: number | null
+          edited_at?: string | null
           file_name?: string | null
           id?: string
           kind?: string
@@ -1414,6 +1478,32 @@ export type Database = {
           },
         ]
       }
+      user_privacy: {
+        Row: {
+          show_contact_details: boolean
+          show_last_seen: boolean
+          user_id: string
+        }
+        Insert: {
+          show_contact_details?: boolean
+          show_last_seen?: boolean
+          user_id: string
+        }
+        Update: {
+          show_contact_details?: boolean
+          show_last_seen?: boolean
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_privacy_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_reports: {
         Row: {
           conversation_id: string
@@ -1627,6 +1717,10 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      edit_own_text_message: {
+        Args: { p_body: string; p_message: string }
+        Returns: undefined
       }
       find_user_by_username: {
         Args: { p_username: string }

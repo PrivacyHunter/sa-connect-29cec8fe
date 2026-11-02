@@ -1,0 +1,12 @@
+CREATE TABLE public.user_privacy(user_id uuid PRIMARY KEY REFERENCES public.profiles(id),show_last_seen boolean NOT NULL DEFAULT true,show_contact_details boolean NOT NULL DEFAULT true);
+GRANT SELECT,INSERT,UPDATE ON public.user_privacy TO authenticated;
+GRANT ALL ON public.user_privacy TO service_role;
+ALTER TABLE public.user_privacy ENABLE ROW LEVEL SECURITY;
+CREATE POLICY own_privacy ON public.user_privacy FOR ALL TO authenticated USING(user_id=auth.uid() AND public.account_can_read()) WITH CHECK(user_id=auth.uid() AND public.account_can_write());
+CREATE OR REPLACE FUNCTION public.touch_last_seen() RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path=public AS $$ UPDATE public.profiles SET last_seen_at=now() WHERE id=auth.uid() AND public.account_can_write() AND NOT EXISTS(SELECT 1 FROM public.user_privacy WHERE user_id=auth.uid() AND NOT show_last_seen); $$;
+CREATE OR REPLACE FUNCTION public.apply_last_seen_privacy() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ BEGIN IF NOT NEW.show_last_seen THEN UPDATE public.profiles SET last_seen_at=NULL WHERE id=NEW.user_id; END IF; RETURN NEW; END $$;
+CREATE TRIGGER privacy_last_seen AFTER INSERT OR UPDATE ON public.user_privacy FOR EACH ROW EXECUTE FUNCTION public.apply_last_seen_privacy();
+CREATE OR REPLACE FUNCTION public.get_premium_contact(p_user uuid) RETURNS TABLE(email text,phone text,display_name text,username text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$
+SELECT u.email,(SELECT pv.phone FROM public.phone_verifications pv WHERE pv.user_id=p_user AND pv.verified_at IS NOT NULL LIMIT 1),p.display_name,p.username FROM public.profiles p JOIN auth.users u ON u.id=p.id WHERE p.id=p_user AND auth.uid() IS NOT NULL AND public.account_can_read() AND public.can_view_profile(p_user) AND NOT EXISTS(SELECT 1 FROM public.user_privacy pr WHERE pr.user_id=p_user AND NOT pr.show_contact_details) AND NOT EXISTS(SELECT 1 FROM public.user_blocks b WHERE (b.blocker_id=auth.uid() AND b.blocked_id=p_user) OR (b.blocked_id=auth.uid() AND b.blocker_id=p_user)) AND (p_user=auth.uid() OR EXISTS(SELECT 1 FROM public.premium_access pa WHERE pa.user_id=auth.uid() AND pa.premium_until>now())); $$;
+REVOKE ALL ON FUNCTION public.get_premium_contact(uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.get_premium_contact(uuid) TO authenticated;

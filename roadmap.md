@@ -1,10 +1,14 @@
 # Roadmap
 
 ## Current request
-- [ ] Check reported mobile-hook error.
-- [ ] Add user-controlled last-seen and contact privacy with enforced protection.
-- [ ] Add premium members list, expiry, grant and revoke controls.
-- [ ] Verify privacy rules and premium controls.
+- [x] Fix new-member chat discovery (removed contact-only discovery restriction).
+- [x] Allow own-message edits within 15 minutes; premium members can read originals (deadline tests pass).
+- [x] Add image crop and selectable video trimming before sending (real browser video trim verified).
+- [x] Expand to the full Unicode emoji picker with native rendering and skin tones.
+- [x] Check reported mobile-hook error (hook test and preview build pass; no TS2686 reproduced).
+- [x] Add user-controlled last-seen and contact privacy with enforced protection.
+- [x] Add premium members list, expiry, grant and revoke controls.
+- [ ] Verify signed-in discovery, editing/history, crop, privacy and premium panel end-to-end — blocked: requesting user has no matching app account/session; sign in in the preview.
 
 ## Completed
 - [x] E2EE key convergence: creator-owns-key + queued rotation broadcast (src/lib/e2ee.ts)

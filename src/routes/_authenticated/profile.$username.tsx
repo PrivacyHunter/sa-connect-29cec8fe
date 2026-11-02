@@ -33,6 +33,7 @@ import { MediaImage } from "@/components/media-image";
 import { UserAvatar } from "@/components/user-avatar";
 import { EditProfileDialog } from "@/components/edit-profile-dialog";
 import { EmptyState } from "@/components/empty-state";
+import { PrivacySettings } from "@/components/privacy-settings";
 
 export const Route = createFileRoute("/_authenticated/profile/$username")({
   head: () => ({
@@ -180,6 +181,7 @@ function ProfilePage() {
         </div>
       )}
       {isMe && <VerificationCard />}
+      {isMe && me && <PrivacySettings userId={me.id} />}
       {isMe && me && <BlockedUsersCard meId={me.id} />}
       {p.bio && <p className="mt-3 whitespace-pre-wrap px-4 text-sm">{p.bio}</p>}
       {!isMe && <PremiumContactCard meId={me?.id} pid={p.id} username={p.username} />}

@@ -21,3 +21,7 @@
 - Staff reading user chats goes through moderation server functions restricted to developer/owner and every read is written to admin_audit.
 - Phone verification uses an app-owned OTP (hashed code, 10 min expiry, 5 attempts, 60s resend) sent via the Twilio connector, not Supabase phone auth.
 - Chat E2EE: a device only generates or uploads a public key when the account has no password escrow; otherwise a mismatched device is "locked" and must unlock with the password. Why: devices overwriting the profile key locked each other out of every chat.
+- User text edits go through the authenticated database RPC; direct body writes are revoked, and recovery ciphertexts are append-only versioned copies, so key recovery cannot bypass the edit deadline or overwrite originals.
+- Original message ciphertexts live in a separately premium-gated history table, so ordinary message reads cannot leak originals.
+- Attachment crop and video processing run lazily in the browser with bundled media tools, so originals stay local until users send them.
+- User visibility preferences are owner-scoped; database triggers null hidden last-seen values and contact reads enforce target preferences before returning details, so privacy cannot be bypassed by alternate clients.

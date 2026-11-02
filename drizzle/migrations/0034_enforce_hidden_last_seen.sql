@@ -1,0 +1,2 @@
+CREATE OR REPLACE FUNCTION public.enforce_profile_last_seen_privacy() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ BEGIN IF EXISTS(SELECT 1 FROM public.user_privacy WHERE user_id=NEW.id AND NOT show_last_seen) THEN NEW.last_seen_at=NULL; END IF; RETURN NEW; END $$;
+CREATE TRIGGER enforce_hidden_last_seen BEFORE INSERT OR UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.enforce_profile_last_seen_privacy();
