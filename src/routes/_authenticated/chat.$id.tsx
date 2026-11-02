@@ -1322,7 +1322,7 @@ function MessageBubble({
   onSaveSticker: (mediaPath: string) => void;
   onEdit: (message: Message) => void;
   onReply: (message: Message) => void;
-  quoted?: Message;
+  quoted?: Message | undefined;
   highlight?: boolean;
 }) {
   // Stickers and GIFs from the built-in pack are plain asset URLs, not storage paths.
