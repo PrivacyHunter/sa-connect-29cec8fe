@@ -19,6 +19,7 @@ const settingsSchema = z.object({
   marquee: z.array(z.string().trim().min(1).max(160)).max(12),
   facebook_url: url, instagram_url: url, youtube_url: url, x_url: url,
   payment_info: z.string().max(4000),
+  payments_enabled: z.boolean(),
 });
 
 export const saveSiteSettings = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(settingsSchema).handler(async ({ context, data }) => {

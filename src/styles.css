@@ -130,6 +130,28 @@
   border: 1px solid var(--glass-border);
 }
 
+/* Gold, premium-looking card used by premium teasers and contact details. */
+@utility premium-card {
+  background: color-mix(in oklab, var(--gold) 8%, var(--glass));
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid color-mix(in oklab, var(--gold) 45%, var(--glass-border));
+  box-shadow: var(--shadow-glow);
+}
+
+@utility premium-crown {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  color: var(--gold);
+  background: color-mix(in oklab, var(--gold) 14%, transparent);
+  border: 1px solid color-mix(in oklab, var(--gold) 40%, transparent);
+}
+
 @utility no-scrollbar {
   scrollbar-width: none;
   &::-webkit-scrollbar {

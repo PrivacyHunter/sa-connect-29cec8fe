@@ -8,7 +8,7 @@ import { getPanel, manageAccount } from "@/lib/management.functions";
 import { paymentScreenshotUrl } from "@/lib/moderation.functions";
 import { canAssignRole, canManageAccount, type ManagementRole } from "@/lib/management-rules";
 import { pageHead } from "@/lib/page-head";
-import { InspectUserButton, SiteSettingsForm } from "@/components/panel-tools";
+import { InspectUserButton, PaymentSettingsCard, SiteSettingsForm } from "@/components/panel-tools";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
