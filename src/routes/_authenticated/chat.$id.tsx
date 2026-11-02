@@ -36,6 +36,8 @@ import { useMediaSrc } from "@/hooks/use-media-url";
 import { uploadFile } from "@/lib/media";
 import { decryptStoredText, encryptText, getKeyState, migrateConversationHistory, shareConversationKey, unlockWithPassword } from "@/lib/e2ee";
 import { canEditMessage, oneViewReopenable, seenCountFor, tickState, type TickState } from "@/lib/chat-rules";
+import { exportChatText, filterMessages, messageText, type ChatFilter } from "@/lib/chat-search";
+import { Reply, Search } from "lucide-react";
 import { formatClockTime, formatDuration, formatLastSeen } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationMember, Message } from "@/lib/types";
@@ -195,6 +197,10 @@ function ConversationPage() {
   const [attachmentEditing, setAttachmentEditing] = useState(false);
   const [editing, setEditing] = useState<Message | null>(null);
   const [editText, setEditText] = useState("");
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [filter, setFilter] = useState<ChatFilter>({ keyword: "", date: "", senderId: "" });
+  const [highlightId, setHighlightId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -536,6 +542,7 @@ function ConversationPage() {
         file_name: fileName,
         duration_seconds: duration,
         one_view: oneViewFlag,
+        reply_to_id: replyTo?.id ?? null,
       })
       .select("*, profiles!messages_sender_id_fkey(*), message_deletes(user_id), message_views(user_id), message_deliveries(user_id)")
       .single();
@@ -543,6 +550,7 @@ function ConversationPage() {
       toast.error(error.message);
       return;
     }
+    setReplyTo(null);
     if (oneViewFlag) setOneView(false);
     const row = data as unknown as Message;
     const current = qc.getQueryData<Message[]>(["messages", id]) ?? [];
@@ -893,6 +901,12 @@ function ConversationPage() {
                 <Pin className="h-4 w-4" /> Pin latest message
               </DropdownMenuItem>
             )}
+            <DropdownMenuItem onClick={() => setSearchOpen(true)}>
+              <Search className="h-4 w-4" /> Search chat
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={exportChat}>
+              <Download className="h-4 w-4" /> Export chat
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setWallpaperOpen(true)}>
               <Palette className="h-4 w-4" /> Chat wallpaper
             </DropdownMenuItem>
@@ -962,6 +976,31 @@ function ConversationPage() {
         </form>
       )}
 
+      {searchOpen && (
+        <div className="space-y-2 border-b border-border bg-card px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input autoFocus value={filter.keyword} onChange={(e) => setFilter((f) => ({ ...f, keyword: e.target.value }))} placeholder="Search messages" aria-label="Search keyword" className="h-9 min-w-40 flex-1" />
+            <Input type="date" value={filter.date} onChange={(e) => setFilter((f) => ({ ...f, date: e.target.value }))} aria-label="Filter by date" className="h-9 w-40" />
+            <select value={filter.senderId} onChange={(e) => setFilter((f) => ({ ...f, senderId: e.target.value }))} aria-label="Filter by sender" className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+              <option value="">Anyone</option>
+              {members.map((m) => <option key={m.user_id} value={m.user_id}>{m.user_id === me?.id ? "You" : m.profiles.display_name}</option>)}
+            </select>
+            <Button type="button" variant="ghost" size="icon" aria-label="Close search" onClick={() => { setSearchOpen(false); setFilter({ keyword: "", date: "", senderId: "" }); }}><X className="h-4 w-4" /></Button>
+          </div>
+          {filtering && (
+            <div className="max-h-56 overflow-y-auto rounded-lg border border-border">
+              <p className="px-3 py-1.5 text-xs text-muted-foreground">{results.length} result{results.length === 1 ? "" : "s"}</p>
+              {results.slice().reverse().map((m) => (
+                <button key={m.id} type="button" onClick={() => jumpTo(m.id)} className="block w-full border-t border-border px-3 py-2 text-left text-sm hover:bg-secondary">
+                  <span className="text-xs text-muted-foreground">{m.sender_id === me?.id ? "You" : m.profiles?.display_name} · {new Date(m.created_at).toLocaleString()}</span>
+                  <span className="line-clamp-1 block">{messageText(m)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* messages */}
       <div className="flex-1 space-y-2 overflow-y-auto px-4 py-4" style={messagesStyle}>
         {messages.isLoading && <p className="text-sm text-muted-foreground">Loading messages…</p>}
@@ -982,6 +1021,9 @@ function ConversationPage() {
             onDeleteForEveryone={deleteForEveryone}
             onSaveSticker={(p) => void saveSticker(p)}
             onEdit={(message) => { setEditing(message); setEditText(message.body ?? ""); }}
+            onReply={setReplyTo}
+            quoted={m.reply_to_id ? byId.get(m.reply_to_id) : undefined}
+            highlight={highlightId === m.id}
           />
         ))}
         {activityLabel && (
@@ -995,6 +1037,16 @@ function ConversationPage() {
 
       {/* composer */}
       <form onSubmit={submitText} className="border-t border-border p-3">
+        {replyTo && (
+          <div className="mb-2 flex items-start gap-2 rounded-xl border-l-4 border-gold bg-secondary px-3 py-2 text-sm">
+            <Reply className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-gold">Replying to {replyTo.sender_id === me?.id ? "yourself" : replyTo.profiles?.display_name}</p>
+              <p className="truncate text-muted-foreground">{messageText(replyTo)}</p>
+            </div>
+            <Button type="button" variant="ghost" size="icon" className="h-6 w-6" aria-label="Cancel reply" onClick={() => setReplyTo(null)}><X className="h-4 w-4" /></Button>
+          </div>
+        )}
         {pending && (
           <div className="mb-2 flex items-center gap-3 rounded-xl border border-border bg-card p-2">
             {pending.kind === "image" ? (
@@ -1233,6 +1285,9 @@ function MessageBubble({
   onDeleteForEveryone,
   onSaveSticker,
   onEdit,
+  onReply,
+  quoted,
+  highlight,
 }: {
   message: Message;
   mine: boolean;
@@ -1243,6 +1298,9 @@ function MessageBubble({
   onDeleteForEveryone: (id: string) => void;
   onSaveSticker: (mediaPath: string) => void;
   onEdit: (message: Message) => void;
+  onReply: (message: Message) => void;
+  quoted?: Message;
+  highlight?: boolean;
 }) {
   // Stickers and GIFs from the built-in pack are plain asset URLs, not storage paths.
   const storagePath = message.media_url?.startsWith("/") ? null : message.media_url;
@@ -1279,7 +1337,7 @@ function MessageBubble({
   const label = message.one_view ? "One view" : null;
 
   return (
-    <div className={cn("group flex items-end gap-1", mine ? "justify-end" : "justify-start")}>
+    <div id={`msg-${message.id}`} className={cn("group flex items-end gap-1 rounded-xl transition-colors", mine ? "justify-end" : "justify-start", highlight && "bg-gold/15")}>
       {!mine && <UserAvatar profile={message.profiles} size="sm" />}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -1293,6 +1351,7 @@ function MessageBubble({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align={mine ? "end" : "start"}>
+          {!message.deleted_for_everyone && <DropdownMenuItem onClick={() => onReply(message)}><Reply className="h-4 w-4" /> Reply</DropdownMenuItem>}
           {message.body && canEditMessage(meId, message) && <DropdownMenuItem onClick={() => onEdit(message)}><Pencil className="h-4 w-4" /> Edit message</DropdownMenuItem>}
           <DropdownMenuItem onClick={() => onDeleteForMe(message.id)}>
             <Trash2 className="h-4 w-4" /> Delete for me
@@ -1349,6 +1408,17 @@ function MessageBubble({
           </button>
         ) : (
           <>
+            {quoted && (
+              <button
+                type="button"
+                onClick={() => document.getElementById(`msg-${quoted.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+                className={cn("mb-1.5 block w-full rounded-lg border-l-4 border-gold px-2 py-1 text-left text-xs", mine ? "bg-primary-foreground/15" : "bg-secondary")}
+              >
+                <span className="block font-semibold text-gold">{quoted.sender_id === meId ? "You" : quoted.profiles?.display_name}</span>
+                <span className="line-clamp-2 opacity-80">{quoted.deleted_for_everyone ? "This message was deleted" : messageText(quoted)}</span>
+              </button>
+            )}
+            {message.reply_to_id && !quoted && <p className="mb-1 text-xs italic opacity-70">Replying to an earlier message</p>}
             {message.kind === "text" && <p className="whitespace-pre-wrap break-words">{message.body ?? "(encrypted message)"}</p>}
             {message.edited_at && <div className="mt-1 text-xs opacity-75">Edited{premium && <MessageEditHistory message={message} meId={meId} />}</div>}
             {message.kind === "image" &&
