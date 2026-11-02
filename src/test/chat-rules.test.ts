@@ -36,3 +36,27 @@ describe("chat rules", () => {
     expect(tickState(2, 2, 2)).toBe("seen");
   });
 });
+
+describe("seen receipts", () => {
+  const msg = { created_at: "2026-01-01T10:00:00Z", message_views: null as { user_id: string }[] | null };
+  const other = { user_id: "u2", last_read_at: null as string | null };
+
+  it("a message counts as seen once the other member has a view row", () => {
+    msg.message_views = [{ user_id: "u2" }];
+    expect(seenCountFor(msg, [other])).toBe(1);
+    expect(tickState(1, 1, seenCountFor(msg, [other]))).toBe("seen");
+  });
+
+  it("stays delivered until the other member's view arrives", () => {
+    msg.message_views = [];
+    expect(seenCountFor(msg, [other])).toBe(0);
+    expect(tickState(1, 1, seenCountFor(msg, [other]))).toBe("delivered");
+  });
+
+  it("a clock-skewed device timestamp cannot unsee a recorded view", () => {
+    // Reader's device clock is behind the server: last_read_at predates the message,
+    // but the view row still makes the tick gold.
+    msg.message_views = [{ user_id: "u2" }];
+    expect(seenCountFor(msg, [{ user_id: "u2", last_read_at: "2026-01-01T09:00:00Z" }])).toBe(1);
+  });
+});
