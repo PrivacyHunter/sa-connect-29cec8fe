@@ -19,6 +19,6 @@ describe("sound preference sync", () => {
     const rows: SoundPrefRow[] = [{ scope: "default", message_tone: "ding", ringtone: null }];
     const merged = mergeSoundPrefs(local, rows);
     expect(merged["conv-9"]).toEqual({ message: "bell" });
-    expect(merged.default).toEqual({ message: "ding" });
+    expect(merged["default"]).toEqual({ message: "ding" });
   });
 });
