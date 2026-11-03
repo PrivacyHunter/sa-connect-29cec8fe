@@ -1379,7 +1379,7 @@ function MessageBubble({
   const viewedByMe = message.message_views?.some((v) => v.user_id === meId) ?? false;
   const viewed = viewedByMe || opened;
   const tombstone = message.deleted_for_everyone && !premium;
-  const expired = !mine && message.one_view && viewedByMe && !premium;
+  const expired = !mine && message.one_view && viewedByMe && !premium && !opened;
   const locked = !mine && message.one_view && !viewed;
   const stickerish = (message.kind === "sticker" || message.kind === "gif") && !tombstone && !expired && !locked;
   const stickerSrc = stickerish ? (message.media_url?.startsWith("/") ? message.media_url : mediaSrc) : null;
