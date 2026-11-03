@@ -1261,6 +1261,38 @@ export type Database = {
         }
         Relationships: []
       }
+      sound_prefs: {
+        Row: {
+          message_tone: string | null
+          ringtone: string | null
+          scope: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          message_tone?: string | null
+          ringtone?: string | null
+          scope?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          message_tone?: string | null
+          ringtone?: string | null
+          scope?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sound_prefs_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sticker_favorites: {
         Row: {
           created_at: string
