@@ -1,4 +1,5 @@
 /** Notification + ringtone helpers (Web Audio tones, browser notifications). */
+import { supabase } from "@/integrations/supabase/client";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -212,6 +213,48 @@ export function setSoundPrefs(scope: string, prefs: SoundPrefs) {
   const all = readAll();
   all[scope] = prefs;
   localStorage.setItem(KEY, JSON.stringify(all));
+  // Save to the account so every device plays the same tones.
+  void pushSoundPrefs(scope, prefs);
+}
+
+export interface SoundPrefRow { scope: string; message_tone: string | null; ringtone: string | null }
+
+/** Account-saved prefs win per scope; scopes only on this device stay local. */
+export function mergeSoundPrefs(local: Record<string, SoundPrefs>, rows: SoundPrefRow[]): Record<string, SoundPrefs> {
+  const merged = { ...local };
+  for (const row of rows) {
+    const saved: SoundPrefs = {};
+    if (row.message_tone) saved.message = row.message_tone;
+    if (row.ringtone) saved.ring = row.ringtone;
+    merged[row.scope] = saved;
+  }
+  return merged;
+}
+
+/** Push one pref change to the account (no-op when signed out). */
+async function pushSoundPrefs(scope: string, prefs: SoundPrefs) {
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) return;
+    await supabase.from("sound_prefs").upsert(
+      { user_id: data.session.user.id, scope, message_tone: prefs.message ?? null, ringtone: prefs.ring ?? null },
+      { onConflict: "user_id,scope" },
+    );
+  } catch { /* offline or signed out: keep local prefs */ }
+}
+
+/** Pull the account's saved tones into this device's cache. Returns true when saved prefs were found. */
+export async function syncSoundPrefs(): Promise<boolean> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) return false;
+    const res = await supabase.from("sound_prefs").select("scope, message_tone, ringtone");
+    if (res.error || !res.data) return false;
+    localStorage.setItem(KEY, JSON.stringify(mergeSoundPrefs(readAll(), res.data as SoundPrefRow[])));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function playMessageTone(id: string) {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -31,6 +31,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Brand } from "@/components/brand";
 import { UserAvatar } from "@/components/user-avatar";
 import type { Profile } from "@/lib/types";
+import { syncSoundPrefs } from "@/lib/notify";
 
 const NAV = [
   { to: "/chat", label: "Chat", icon: MessageCircle },
@@ -60,6 +61,9 @@ function Shell({ me }: { me: Profile | null | undefined }) {
   const queryClient = useQueryClient();
   const [collapsed, setCollapsed] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+
+  // Pull the account's saved notification tones so every device sounds the same.
+  useEffect(() => { if (me?.id) void syncSoundPrefs(); }, [me?.id]);
 
   const staff = useQuery({
     queryKey: ["my-role", me?.id],
