@@ -313,41 +313,52 @@ function ChatListPage() {
             );
           }
 
+          const pinned = !!mine?.pinned_at;
           return (
-            <Link
-              key={c.id}
-              to="/chat/$id"
-              params={{ id: c.id }}
-              className="flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-secondary"
-            >
-              {other ? (
-                <UserAvatar profile={other.profiles} showOnline />
-              ) : (
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-gold">
-                  {c.type === "group" ? <Users className="h-5 w-5" /> : <Megaphone className="h-5 w-5" />}
-                </span>
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center justify-between gap-2">
-                  <span className={cn("truncate text-sm", unread ? "font-bold" : "font-semibold")}>
-                    {displayName(c, me?.id ?? "")}
+            <div key={c.id} className="flex items-center rounded-xl transition-colors hover:bg-secondary">
+              <Link
+                to="/chat/$id"
+                params={{ id: c.id }}
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2.5"
+              >
+                {other ? (
+                  <UserAvatar profile={other.profiles} showOnline />
+                ) : (
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-gold">
+                    {c.type === "group" ? <Users className="h-5 w-5" /> : <Megaphone className="h-5 w-5" />}
                   </span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">
-                    {timeAgo(c.last_message_at)}
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className={cn("truncate text-sm", unread ? "font-bold" : "font-semibold")}>
+                      {displayName(c, me?.id ?? "")}
+                    </span>
+                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                      {timeAgo(c.last_message_at)}
+                    </span>
+                  </span>
+                  <span
+                    className={cn(
+                      "block truncate text-xs",
+                      unread ? "font-semibold text-foreground" : "text-muted-foreground",
+                    )}
+                  >
+                    {c.last_message_body ? (c.type === "channel" ? "📣 " : "") + c.last_message_body : "Say hello 👋"}
                   </span>
                 </span>
-                <span
-                  className={cn(
-                    "block truncate text-xs",
-                    unread ? "font-semibold text-foreground" : "text-muted-foreground",
-                  )}
-                >
-                  {c.last_message_body ? (c.type === "channel" ? "📣 " : "") + c.last_message_body : "Say hello 👋"}
-                </span>
-              </span>
-            {mine?.muted && <BellOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Muted chat" />}
-            {unread && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-gold" />}
-            </Link>
+                {mine?.muted && <BellOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Muted chat" />}
+                {unread && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-gold" />}
+              </Link>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={pinned ? "Unpin chat" : "Pin chat"}
+                className={cn("mr-1 h-8 w-8 shrink-0", pinned ? "text-gold" : "text-muted-foreground/60 hover:text-foreground")}
+                onClick={() => void togglePin(c.id, !pinned)}
+              >
+                {pinned ? <Pin className="h-4 w-4" fill="currentColor" /> : <PinOff className="h-4 w-4" />}
+              </Button>
+            </div>
           );
         })}
       </div>
