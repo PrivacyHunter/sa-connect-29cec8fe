@@ -76,18 +76,36 @@ function ChatListPage() {
     queryFn: async (): Promise<Conversation[]> => {
       const { data, error } = await supabase
         .from("conversations")
-        .select("*, conversation_members!inner(user_id, last_read_at, muted, deleted_at, profiles(*))")
-        .filter("conversation_members.deleted_at", "is", null)
-        .eq("conversation_members.user_id", me?.id ?? "")
+        .select("*")
         .order("last_message_at", { ascending: false, nullsFirst: false });
       if (error) throw error;
       const rows = (data ?? []) as Conversation[];
+      if (rows.length === 0) return [];
+      // Members load in their own query: an embedded filter by my user id would
+      // return only my membership row, so every DM lost the other person's name.
+      const { data: members, error: mErr } = await supabase
+        .from("conversation_members")
+        .select("user_id, last_read_at, muted, deleted_at, pinned_at, profiles(*)")
+        .in("conversation_id", rows.map((r) => r.id));
+      if (mErr) throw mErr;
+      const byConv = new Map<string, ConversationMember[]>();
+      for (const m of (members ?? []) as ConversationMember[]) {
+        if (m.deleted_at) continue;
+        const list = byConv.get(m.conversation_id!) ?? [];
+        list.push(m);
+        byConv.set(m.conversation_id!, list);
+      }
+      // A chat I deleted stays hidden until someone writes again.
+      const visible = rows.filter((c) =>
+        byConv.get(c.id)?.some((m) => m.user_id === (me?.id ?? "")),
+      );
       // Encrypted previews are decrypted locally with the conversation key.
-      return Promise.all(rows.map(async (c) => {
-        if (c.last_message_body?.startsWith("enc:")) {
-          return { ...c, last_message_body: (await decryptStoredText(c.id, me?.id ?? "", c.last_message_body)) ?? "Encrypted message" };
+      return Promise.all(visible.map(async (c) => {
+        const withMembers = { ...c, conversation_members: byConv.get(c.id) ?? [] };
+        if (withMembers.last_message_body?.startsWith("enc:")) {
+          return { ...withMembers, last_message_body: (await decryptStoredText(c.id, me?.id ?? "", withMembers.last_message_body)) ?? "Encrypted message" };
         }
-        return c;
+        return withMembers;
       }));
     },
     enabled: !!me,
@@ -99,6 +117,16 @@ function ChatListPage() {
       const s = search.trim().toLowerCase();
       if (!s) return true;
       return displayName(c, me?.id ?? "").toLowerCase().includes(s);
+    })
+    .sort((a, b) => {
+      // Pinned chats stay at the top, like WhatsApp.
+      const pinA = a.conversation_members.find((m) => m.user_id === me?.id)?.pinned_at;
+      const pinB = b.conversation_members.find((m) => m.user_id === me?.id)?.pinned_at;
+      if (!!pinA !== !!pinB) return pinA ? -1 : 1;
+      if (pinA && pinB) return new Date(pinB).getTime() - new Date(pinA).getTime();
+      const la = a.last_message_at ? new Date(a.last_message_at).getTime() : 0;
+      const lb = b.last_message_at ? new Date(b.last_message_at).getTime() : 0;
+      return lb - la;
     });
 
   function toggleSelect(id: string) {
