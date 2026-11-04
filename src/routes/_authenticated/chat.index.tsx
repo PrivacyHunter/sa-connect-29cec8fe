@@ -143,6 +143,17 @@ function ChatListPage() {
     setSelected(new Set());
   }
 
+  async function togglePin(conversationId: string, pin: boolean) {
+    if (!me) return;
+    const { error } = await supabase
+      .from("conversation_members")
+      .update({ pinned_at: pin ? new Date().toISOString() : null })
+      .eq("conversation_id", conversationId)
+      .eq("user_id", me.id);
+    if (error) toast.error(error.message);
+    else qc.invalidateQueries({ queryKey: ["conversations"] });
+  }
+
   async function deleteSelected() {
     if (!me || selected.size === 0) return;
     setDeleting(true);
