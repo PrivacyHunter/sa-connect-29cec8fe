@@ -9,6 +9,8 @@ import {
   MessageCircle,
   MessagesSquare,
   Megaphone,
+  Pin,
+  PinOff,
   Search,
   Trash2,
   Users,
@@ -21,7 +23,7 @@ import { decryptStoredText } from "@/lib/e2ee";
 import { useCurrentProfile } from "@/hooks/use-current-user";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Conversation } from "@/lib/types";
+import type { Conversation, ConversationMember } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -74,18 +76,36 @@ function ChatListPage() {
     queryFn: async (): Promise<Conversation[]> => {
       const { data, error } = await supabase
         .from("conversations")
-        .select("*, conversation_members!inner(user_id, last_read_at, muted, deleted_at, profiles(*))")
-        .filter("conversation_members.deleted_at", "is", null)
-        .eq("conversation_members.user_id", me?.id ?? "")
+        .select("*")
         .order("last_message_at", { ascending: false, nullsFirst: false });
       if (error) throw error;
       const rows = (data ?? []) as Conversation[];
+      if (rows.length === 0) return [];
+      // Members load in their own query: an embedded filter by my user id would
+      // return only my membership row, so every DM lost the other person's name.
+      const { data: members, error: mErr } = await supabase
+        .from("conversation_members")
+        .select("user_id, last_read_at, muted, deleted_at, pinned_at, profiles(*)")
+        .in("conversation_id", rows.map((r) => r.id));
+      if (mErr) throw mErr;
+      const byConv = new Map<string, ConversationMember[]>();
+      for (const m of (members ?? []) as ConversationMember[]) {
+        if (m.deleted_at) continue;
+        const list = byConv.get(m.conversation_id!) ?? [];
+        list.push(m);
+        byConv.set(m.conversation_id!, list);
+      }
+      // A chat I deleted stays hidden until someone writes again.
+      const visible = rows.filter((c) =>
+        byConv.get(c.id)?.some((m) => m.user_id === (me?.id ?? "")),
+      );
       // Encrypted previews are decrypted locally with the conversation key.
-      return Promise.all(rows.map(async (c) => {
-        if (c.last_message_body?.startsWith("enc:")) {
-          return { ...c, last_message_body: (await decryptStoredText(c.id, me?.id ?? "", c.last_message_body)) ?? "Encrypted message" };
+      return Promise.all(visible.map(async (c) => {
+        const withMembers = { ...c, conversation_members: byConv.get(c.id) ?? [] };
+        if (withMembers.last_message_body?.startsWith("enc:")) {
+          return { ...withMembers, last_message_body: (await decryptStoredText(c.id, me?.id ?? "", withMembers.last_message_body)) ?? "Encrypted message" };
         }
-        return c;
+        return withMembers;
       }));
     },
     enabled: !!me,
@@ -97,6 +117,16 @@ function ChatListPage() {
       const s = search.trim().toLowerCase();
       if (!s) return true;
       return displayName(c, me?.id ?? "").toLowerCase().includes(s);
+    })
+    .sort((a, b) => {
+      // Pinned chats stay at the top, like WhatsApp.
+      const pinA = a.conversation_members.find((m) => m.user_id === me?.id)?.pinned_at;
+      const pinB = b.conversation_members.find((m) => m.user_id === me?.id)?.pinned_at;
+      if (!!pinA !== !!pinB) return pinA ? -1 : 1;
+      if (pinA && pinB) return new Date(pinB).getTime() - new Date(pinA).getTime();
+      const la = a.last_message_at ? new Date(a.last_message_at).getTime() : 0;
+      const lb = b.last_message_at ? new Date(b.last_message_at).getTime() : 0;
+      return lb - la;
     });
 
   function toggleSelect(id: string) {
@@ -111,6 +141,17 @@ function ChatListPage() {
   function exitSelectMode() {
     setSelectMode(false);
     setSelected(new Set());
+  }
+
+  async function togglePin(conversationId: string, pin: boolean) {
+    if (!me) return;
+    const { error } = await supabase
+      .from("conversation_members")
+      .update({ pinned_at: pin ? new Date().toISOString() : null })
+      .eq("conversation_id", conversationId)
+      .eq("user_id", me.id);
+    if (error) toast.error(error.message);
+    else qc.invalidateQueries({ queryKey: ["conversations"] });
   }
 
   async function deleteSelected() {
@@ -272,41 +313,52 @@ function ChatListPage() {
             );
           }
 
+          const pinned = !!mine?.pinned_at;
           return (
-            <Link
-              key={c.id}
-              to="/chat/$id"
-              params={{ id: c.id }}
-              className="flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-secondary"
-            >
-              {other ? (
-                <UserAvatar profile={other.profiles} showOnline />
-              ) : (
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-gold">
-                  {c.type === "group" ? <Users className="h-5 w-5" /> : <Megaphone className="h-5 w-5" />}
-                </span>
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center justify-between gap-2">
-                  <span className={cn("truncate text-sm", unread ? "font-bold" : "font-semibold")}>
-                    {displayName(c, me?.id ?? "")}
+            <div key={c.id} className="flex items-center rounded-xl transition-colors hover:bg-secondary">
+              <Link
+                to="/chat/$id"
+                params={{ id: c.id }}
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2.5"
+              >
+                {other ? (
+                  <UserAvatar profile={other.profiles} showOnline />
+                ) : (
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-gold">
+                    {c.type === "group" ? <Users className="h-5 w-5" /> : <Megaphone className="h-5 w-5" />}
                   </span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">
-                    {timeAgo(c.last_message_at)}
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className={cn("truncate text-sm", unread ? "font-bold" : "font-semibold")}>
+                      {displayName(c, me?.id ?? "")}
+                    </span>
+                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                      {timeAgo(c.last_message_at)}
+                    </span>
+                  </span>
+                  <span
+                    className={cn(
+                      "block truncate text-xs",
+                      unread ? "font-semibold text-foreground" : "text-muted-foreground",
+                    )}
+                  >
+                    {c.last_message_body ? (c.type === "channel" ? "📣 " : "") + c.last_message_body : "Say hello 👋"}
                   </span>
                 </span>
-                <span
-                  className={cn(
-                    "block truncate text-xs",
-                    unread ? "font-semibold text-foreground" : "text-muted-foreground",
-                  )}
-                >
-                  {c.last_message_body ? (c.type === "channel" ? "📣 " : "") + c.last_message_body : "Say hello 👋"}
-                </span>
-              </span>
-            {mine?.muted && <BellOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Muted chat" />}
-            {unread && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-gold" />}
-            </Link>
+                {mine?.muted && <BellOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Muted chat" />}
+                {unread && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-gold" />}
+              </Link>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={pinned ? "Unpin chat" : "Pin chat"}
+                className={cn("mr-1 h-8 w-8 shrink-0", pinned ? "text-gold" : "text-muted-foreground/60 hover:text-foreground")}
+                onClick={() => void togglePin(c.id, !pinned)}
+              >
+                {pinned ? <Pin className="h-4 w-4" fill="currentColor" /> : <PinOff className="h-4 w-4" />}
+              </Button>
+            </div>
           );
         })}
       </div>
