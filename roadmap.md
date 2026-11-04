@@ -10,6 +10,11 @@
 - [x] Add premium members list, expiry, grant and revoke controls.
 - [ ] Verify signed-in discovery, editing/history, crop, privacy and premium panel end-to-end — blocked: requesting user has no matching app account/session; sign in in the preview.
 
+- [x] Sound preferences (message tones + call ringtones) now save to the account and sync to every device (sound_prefs table + merge tests).
+- [x] One-view messages no longer flip to "One-view message expired" while the viewer is still reading them (isOneViewExpired + tests).
+- [x] aqibasif14@gmail.com granted developer role (admin panel) and permanent premium (premium_until 9999) — verified rows in the database.
+- [ ] Live signed-in check of /panel, /premium and one-view with the user's own account — blocked: session mint is not permitted for this account; user signs in via the preview.
+
 ## Completed
 - [x] E2EE key convergence: creator-owns-key + queued rotation broadcast (src/lib/e2ee.ts)
 - [x] Scenario A: live chat + same-context reload decryption (two accounts)
