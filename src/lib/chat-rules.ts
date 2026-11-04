@@ -51,3 +51,12 @@ export function tickState(otherCount: number, deliveredCount: number, seenCount:
   if (otherCount > 0 && deliveredCount >= otherCount) return "delivered";
   return "sent";
 }
+
+/**
+ * A one-view message reads as expired only when it was viewed in an earlier
+ * look. While the viewer has it open in this look it stays visible, even after
+ * the view record arrives in real time.
+ */
+export function isOneViewExpired(mine: boolean, oneView: boolean, viewedByMe: boolean, opened: boolean, premium: boolean): boolean {
+  return !mine && oneView && viewedByMe && !premium && !opened;
+}
