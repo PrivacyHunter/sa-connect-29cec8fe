@@ -60,3 +60,18 @@ describe("seen receipts", () => {
     expect(seenCountFor(msg, [{ user_id: "u2", last_read_at: "2026-01-01T09:00:00Z" }])).toBe(1);
   });
 });
+
+describe("isOneViewExpired", () => {
+  it("an incoming one-view message the viewer has open stays visible", () => {
+    expect(isOneViewExpired(false, true, true, true, false)).toBe(false);
+  });
+
+  it("shows expired once the view was recorded in an earlier look", () => {
+    expect(isOneViewExpired(false, true, true, false, false)).toBe(true);
+  });
+
+  it("never applies to the sender or to premium viewers", () => {
+    expect(isOneViewExpired(true, true, true, false, false)).toBe(false);
+    expect(isOneViewExpired(false, true, true, false, true)).toBe(false);
+  });
+});
