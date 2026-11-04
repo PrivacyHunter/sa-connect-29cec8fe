@@ -36,9 +36,11 @@ export interface Conversation {
 }
 
 export interface ConversationMember {
+  conversation_id?: string;
   user_id: string;
   last_read_at: string | null;
   muted: boolean;
+  pinned_at?: string | null;
   deleted_at?: string | null;
   profiles: Profile;
 }

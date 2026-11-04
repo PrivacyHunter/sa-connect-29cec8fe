@@ -9,6 +9,8 @@ import {
   MessageCircle,
   MessagesSquare,
   Megaphone,
+  Pin,
+  PinOff,
   Search,
   Trash2,
   Users,
@@ -21,7 +23,7 @@ import { decryptStoredText } from "@/lib/e2ee";
 import { useCurrentProfile } from "@/hooks/use-current-user";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Conversation } from "@/lib/types";
+import type { Conversation, ConversationMember } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
