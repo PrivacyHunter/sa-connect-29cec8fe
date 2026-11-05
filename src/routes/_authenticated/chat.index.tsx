@@ -79,7 +79,7 @@ function ChatListPage() {
         .select("*")
         .order("last_message_at", { ascending: false, nullsFirst: false });
       if (error) throw error;
-      const rows = (data ?? []) as Conversation[];
+      const rows = (data ?? []) as Omit<Conversation, "conversation_members">[];
       if (rows.length === 0) return [];
       // Members load in their own query: an embedded filter by my user id would
       // return only my membership row, so every DM lost the other person's name.
