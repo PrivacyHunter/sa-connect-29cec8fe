@@ -245,7 +245,7 @@ function ConversationPage() {
 
   async function uploadWallpaper(file: File) {
     try {
-      const path = await uploadFile("media", file);
+      const path = await uploadFile("media", file, "wallpaper-");
       chooseWallpaper({ kind: "image", path });
       toast.success("Wallpaper set");
     } catch (err) {
