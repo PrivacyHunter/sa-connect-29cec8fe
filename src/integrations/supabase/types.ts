@@ -717,6 +717,38 @@ export type Database = {
           },
         ]
       }
+      message_reactions: {
+        Row: {
+          conversation_id: string
+          created_at: string
+          emoji: string
+          message_id: string
+          user_id: string
+        }
+        Insert: {
+          conversation_id: string
+          created_at?: string
+          emoji: string
+          message_id: string
+          user_id: string
+        }
+        Update: {
+          conversation_id?: string
+          created_at?: string
+          emoji?: string
+          message_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "message_reactions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       message_views: {
         Row: {
           message_id: string
@@ -1846,6 +1878,18 @@ export type Database = {
         Returns: {
           display_name: string
           username: string
+        }[]
+      }
+      storage_file_report: {
+        Args: never
+        Returns: {
+          bucket: string
+          created_at: string
+          linked: boolean
+          name: string
+          owner: string
+          removable: boolean
+          size: number
         }[]
       }
       touch_last_seen: { Args: never; Returns: undefined }
