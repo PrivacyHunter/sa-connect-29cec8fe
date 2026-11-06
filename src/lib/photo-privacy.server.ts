@@ -51,7 +51,7 @@ export async function analyzePhoto(dataUrl: string, signal?: AbortSignal): Promi
     instructions: INSTRUCTIONS,
     messages: [{ role: "user", content: [{ type: "text", text: "Check this photo for personal information." }, { type: "image", image: new URL(dataUrl) }] }],
     output: Output.object({ schema: findingsSchema }),
-    abortSignal: signal,
+    ...(signal ? { abortSignal: signal } : {}),
     providerOptions: {
       openai: { forceReasoning: true, reasoningEffort: "low", reasoningSummary: "auto", store: false, include: ["reasoning.encrypted_content"] },
     },
