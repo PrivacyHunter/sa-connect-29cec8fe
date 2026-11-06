@@ -184,6 +184,7 @@ export const Route = createFileRoute("/_authenticated/chat/$id")({
 
 function ConversationPage() {
   const { id } = Route.useParams();
+  const reactions = useConversationReactions(id);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { data: me } = useCurrentProfile();
