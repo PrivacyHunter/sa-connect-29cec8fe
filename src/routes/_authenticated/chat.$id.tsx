@@ -78,6 +78,7 @@ import {
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { ChatPicker } from "@/components/chat-picker";
 
+import { ReactionChips, ReactionPicker, toggleReaction, useConversationReactions, type Reaction } from "@/components/message-reactions";
 const AttachmentEditor = lazy(() => import("@/components/attachment-editor").then(m => ({ default: m.AttachmentEditor })));
 
 type Wallpaper = { kind: "preset"; id: string } | { kind: "image"; path: string };
@@ -1094,6 +1095,8 @@ function ConversationPage() {
             onReply={setReplyTo}
             quoted={m.reply_to_id ? byId.get(m.reply_to_id) : undefined}
             highlight={highlightId === m.id}
+            reactions={reactions.filter((r) => r.message_id === m.id)}
+            onReact={(emoji, current) => void toggleReaction(id, m.id, me?.id ?? "", emoji, current)}
           />
         ))}
         {activityLabel && (
@@ -1358,6 +1361,8 @@ function MessageBubble({
   onReply,
   quoted,
   highlight,
+  reactions,
+  onReact,
 }: {
   message: Message;
   mine: boolean;
@@ -1371,7 +1376,11 @@ function MessageBubble({
   onReply: (message: Message) => void;
   quoted?: Message | undefined;
   highlight?: boolean;
+  reactions: Reaction[];
+  onReact: (emoji: string, current?: string) => void;
 }) {
+  const myReaction = reactions.find((r) => r.user_id === meId)?.emoji;
+  const nameOf = (uid: string) => members.find((mm) => mm.user_id === uid)?.profiles?.display_name ?? "Member";
   // Stickers and GIFs from the built-in pack are plain asset URLs, not storage paths.
   const storagePath = message.media_url?.startsWith("/") ? null : message.media_url;
   const { data: mediaSrc } = useMediaSrc(storagePath ? "media" : null, storagePath);
@@ -1441,9 +1450,11 @@ function MessageBubble({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {!message.deleted_for_everyone && <ReactionPicker mine={mine} onPick={(e) => onReact(e, myReaction)} />}
+      <div className={cn("flex max-w-[75%] flex-col", mine ? "items-end" : "items-start")}>
       <div
         className={cn(
-          "max-w-[75%] rounded-2xl text-sm",
+          "max-w-full rounded-2xl text-sm",
           stickerish ? "px-0 py-0" : "px-3.5 py-2",
           !stickerish &&
             (mine
@@ -1602,6 +1613,8 @@ function MessageBubble({
           {formatClockTime(message.created_at)}
           {mine && <span className={cn(receipt === "seen" && "rounded-full bg-tick-seen-bg px-0.5")}><Ticks state={receipt} /></span>}
         </div>
+      </div>
+      <ReactionChips reactions={reactions} meId={meId} names={nameOf} mine={mine} onPick={(e) => onReact(e, myReaction)} />
       </div>
     </div>
   );
