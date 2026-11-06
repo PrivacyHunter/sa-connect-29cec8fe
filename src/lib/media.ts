@@ -25,12 +25,12 @@ export function signedUrl(bucket: string, path: string): Promise<string> {
 }
 
 /** Upload a file into the given bucket under the caller's own folder. Returns the storage path. */
-export async function uploadFile(bucket: "avatars" | "media" | "payments", file: File): Promise<string> {
+export async function uploadFile(bucket: "avatars" | "media" | "payments", file: File, prefix = ""): Promise<string> {
   const { data } = await supabase.auth.getUser();
   const user = data.user;
   if (!user) throw new Error("Not signed in");
   const ext = file.name.includes(".") ? file.name.split(".").pop() : "bin";
-  const path = `${user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const path = `${user.id}/${prefix}${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await supabase.storage.from(bucket).upload(path, file, {
     cacheControl: "3600",
     upsert: false,

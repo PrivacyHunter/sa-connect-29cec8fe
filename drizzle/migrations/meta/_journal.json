@@ -274,6 +274,13 @@
       "when": 1793813312108,
       "tag": "0038_chat_pins",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1793958587325,
+      "tag": "0039_reactions_and_storage_report",
+      "breakpoints": true
     }
   ]
 }

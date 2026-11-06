@@ -4,6 +4,7 @@ import { ImagePlus, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadFile } from "@/lib/media";
+import { PhotoPrivacyCheck } from "@/components/photo-privacy-check";
 import {
   Dialog,
   DialogContent,
@@ -87,6 +88,7 @@ export function ComposePostDialog({
             ))}
           </div>
         )}
+        <PhotoPrivacyCheck key={files.length} files={files} />
         <div className="flex items-center justify-between">
           <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-gold hover:underline">
             <ImagePlus className="h-4 w-4" />
