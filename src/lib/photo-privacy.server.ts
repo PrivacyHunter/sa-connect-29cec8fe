@@ -49,7 +49,7 @@ export async function analyzePhoto(dataUrl: string, signal?: AbortSignal): Promi
   const result = streamText({
     model: provider.responses(MODEL),
     instructions: INSTRUCTIONS,
-    messages: [{ role: "user", content: [{ type: "text", text: "Check this photo for personal information." }, { type: "image", image: new URL(dataUrl) }] }],
+    messages: [{ role: "user", content: [{ type: "text", text: "Check this photo for personal information." }, { type: "file", mediaType: dataUrl.slice(5, dataUrl.indexOf(";")), data: new URL(dataUrl) }] }],
     output: Output.object({ schema: findingsSchema }),
     ...(signal ? { abortSignal: signal } : {}),
     providerOptions: {
