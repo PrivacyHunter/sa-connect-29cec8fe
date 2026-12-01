@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouterState } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { decryptStoredText, ensureMyKeys } from "@/lib/e2ee";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import type { Conversation } from "@/lib/types";
 /** Global listener: ring + notify for new messages outside the open chat. */
 export function ChatNotifier({ meId }: { meId: string | undefined }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   useEffect(() => {
@@ -31,14 +32,15 @@ export function ChatNotifier({ meId }: { meId: string | undefined }) {
         if (m.sender_id === meId) return;
         const convs = qc.getQueryData<Conversation[]>(["conversations"]);
         const conv = convs?.find((c) => c.id === m.conversation_id);
-        if (!conv) return; // not one of my conversations
         if (pathname.startsWith(`/chat/${m.conversation_id}`)) return;
-        if (conv.conversation_members.some((mm) => mm.user_id === meId && mm.muted)) return;
-        const other = conv.conversation_members.find((mm) => mm.user_id !== meId)?.profiles;
+        if (conv?.conversation_members.some((mm) => mm.user_id === meId && mm.muted)) return;
+        const other = conv?.conversation_members.find((mm) => mm.user_id !== meId)?.profiles;
         const title =
-          conv.type === "dm"
+          conv?.type === "dm"
             ? (other?.display_name ?? "New message")
-            : `${conv.name ?? "Group"} · ${other?.display_name ?? "New message"}`;
+            : conv
+              ? `${conv.name ?? "Group"} · ${other?.display_name ?? "New message"}`
+              : "New message";
         const preview =
           m.kind === "text"
             ? decryptStoredText(m.conversation_id, meId, m.body)
@@ -50,14 +52,20 @@ export function ChatNotifier({ meId }: { meId: string | undefined }) {
             "New message";
           playMessageTone(getSoundPrefs(m.conversation_id).message);
           const shown = document.hidden && showNotification(title, text, `msg-${m.conversation_id}`);
-          if (!shown) toast(title, { description: text });
+          if (!shown) toast(title, {
+            description: text,
+            action: {
+              label: "Open chat",
+              onClick: () => void navigate({ to: "/chat/$id", params: { id: m.conversation_id } }),
+            },
+          });
         });
       })
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [meId, pathname, qc]);
+  }, [meId, navigate, pathname, qc]);
 
   return null;
 }

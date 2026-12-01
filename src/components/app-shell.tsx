@@ -176,6 +176,7 @@ function Shell({ me }: { me: Profile | null | undefined }) {
         </Link>
         <div className="flex items-center gap-1">
           <NotificationBell meId={me?.id} />
+          {staff.data && <Link to="/panel" aria-label="Admin panel" title="Admin panel" className="p-2"><ShieldCheck className="h-5 w-5" /></Link>}
           <Link to="/contacts" aria-label="Contacts" className="p-2"><Users className="h-5 w-5" /></Link>
           <Link to="/marketplace" aria-label="Marketplace" className="p-2"><ShoppingBag className="h-5 w-5" /></Link>
           <Link to="/premium" aria-label="Premium" className="p-2"><Crown className="h-5 w-5" /></Link>

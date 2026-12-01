@@ -1,5 +1,11 @@
 # Roadmap
 
+## Latest request
+- [x] Allow staff roles to open the panel even when their account is read-only; keep member access and write restrictions enforced.
+- [x] Add an incoming-message alert action that opens the matching conversation.
+- [x] Allow image/video paste into chat and capture a photo or video in the chat before sending.
+- [ ] Verify admin access and sending with the owner's live account — blocked: Lovable Cloud database and session mint were unavailable during this turn.
+
 ## Current request
 - [x] Fix new-member chat discovery (removed contact-only discovery restriction).
 - [x] Allow own-message edits within 15 minutes; premium members can read originals (deadline tests pass).

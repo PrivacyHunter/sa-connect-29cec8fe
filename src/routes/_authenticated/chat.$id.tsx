@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type FormEvent } from "react";
 import { useNavigate, createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Bell,
   BellOff,
+  Camera,
   Check,
   CheckCheck,
   Download,
@@ -198,6 +199,9 @@ function ConversationPage() {
   const [oneView, setOneView] = useState(false);
   const [pending, setPending] = useState<{ file: File; kind: "image" | "file"; url: string } | null>(null);
   const [attachmentEditing, setAttachmentEditing] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [cameraRecording, setCameraRecording] = useState(false);
   const [editing, setEditing] = useState<Message | null>(null);
   const [editText, setEditText] = useState("");
   const [replyTo, setReplyTo] = useState<Message | null>(null);
@@ -208,6 +212,10 @@ function ConversationPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const cameraVideoRef = useRef<HTMLVideoElement>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
+  const cameraRecorderRef = useRef<MediaRecorder | null>(null);
+  const cameraChunksRef = useRef<Blob[]>([]);
   const recordStartRef = useRef(0);
   const call = useCallEngine();
   const [wallpaperOpen, setWallpaperOpen] = useState(false);
@@ -223,6 +231,44 @@ function ConversationPage() {
       /* ignore corrupt value */
     }
   }, [id]);
+
+  useEffect(() => {
+    if (!cameraOpen) {
+      cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
+      cameraStreamRef.current = null;
+      setCameraReady(false);
+      return;
+    }
+    let active = true;
+    let stream: MediaStream | null = null;
+    if (!navigator.mediaDevices?.getUserMedia) {
+      toast.error("Camera access is not available in this browser.");
+      setCameraOpen(false);
+      return;
+    }
+    void navigator.mediaDevices
+      .getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false })
+      .then((cameraStream) => {
+        if (!active) {
+          cameraStream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        stream = cameraStream;
+        cameraStreamRef.current = cameraStream;
+        if (cameraVideoRef.current) cameraVideoRef.current.srcObject = cameraStream;
+        setCameraReady(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        toast.error("Allow camera access to take a photo or video.");
+        setCameraOpen(false);
+      });
+    return () => {
+      active = false;
+      stream?.getTracks().forEach((track) => track.stop());
+      if (cameraStreamRef.current === stream) cameraStreamRef.current = null;
+    };
+  }, [cameraOpen]);
 
   const customWallpaperPath = wallpaper?.kind === "image" ? wallpaper.path : null;
   const { data: wallpaperSrc } = useMediaSrc(customWallpaperPath ? "media" : null, customWallpaperPath);
@@ -687,6 +733,72 @@ function ConversationPage() {
     setPending({ file, kind, url: URL.createObjectURL(file) });
   }
 
+  function handleComposerPaste(event: ClipboardEvent<HTMLFormElement>) {
+    const file = Array.from(event.clipboardData.items)
+      .map((item) => item.getAsFile())
+      .find((item) => item && (item.type.startsWith("image/") || item.type.startsWith("video/")));
+    if (!file) return;
+    event.preventDefault();
+    pickFile(file);
+  }
+
+  function captureCameraPhoto() {
+    const video = cameraVideoRef.current;
+    if (!video?.videoWidth || !video.videoHeight) {
+      toast.error("The camera is still starting. Try again in a moment.");
+      return;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      toast.error("Could not capture this photo.");
+      return;
+    }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        toast.error("Could not capture this photo.");
+        return;
+      }
+      pickFile(new File([blob], `camera-${Date.now()}.jpg`, { type: "image/jpeg" }));
+      setCameraOpen(false);
+    }, "image/jpeg", 0.92);
+  }
+
+  function toggleCameraRecording() {
+    if (cameraRecording) {
+      cameraRecorderRef.current?.stop();
+      return;
+    }
+    if (typeof MediaRecorder === "undefined") {
+      toast.error("Video recording is not supported in this browser.");
+      return;
+    }
+    const stream = cameraStreamRef.current;
+    if (!stream) return;
+    const mimeType = ["video/webm;codecs=vp9", "video/webm", "video/mp4"].find((type) => MediaRecorder.isTypeSupported(type));
+    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    cameraRecorderRef.current = recorder;
+    cameraChunksRef.current = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) cameraChunksRef.current.push(event.data);
+    };
+    recorder.onstop = () => {
+      const blob = new Blob(cameraChunksRef.current, { type: recorder.mimeType || mimeType || "video/webm" });
+      cameraRecorderRef.current = null;
+      setCameraRecording(false);
+      setCameraOpen(false);
+      if (blob.size > 0) {
+        const extension = blob.type.includes("mp4") ? "mp4" : "webm";
+        pickFile(new File([blob], `camera-${Date.now()}.${extension}`, { type: blob.type }));
+      }
+    };
+    recorder.start();
+    setCameraRecording(true);
+  }
+
   function cancelPending() {
     if (pending) URL.revokeObjectURL(pending.url);
     setPending(null);
@@ -1110,7 +1222,7 @@ function ConversationPage() {
       </div>
 
       {/* composer */}
-      <form onSubmit={submitText} className="border-t border-border p-3">
+      <form onSubmit={submitText} onPaste={handleComposerPaste} className="border-t border-border p-3">
         {replyTo && (
           <div className="mb-2 flex items-start gap-2 rounded-xl border-l-4 border-gold bg-secondary px-3 py-2 text-sm">
             <Reply className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
@@ -1200,8 +1312,11 @@ function ConversationPage() {
                 />
               </Popover>
             )}
-            <input type="file" accept="image/*,video/*" className="hidden" id={`img-${id}`} onChange={(e) => { const f = e.target.files?.[0]; if (f) pickFile(f); }} />
-            <input type="file" className="hidden" id={`file-${id}`} onChange={(e) => { const f = e.target.files?.[0]; if (f) pickFile(f); }} />
+            <input type="file" accept="image/*,video/*" className="hidden" id={`img-${id}`} onChange={(e) => { const f = e.target.files?.[0]; if (f) pickFile(f); e.currentTarget.value = ""; }} />
+            <input type="file" className="hidden" id={`file-${id}`} onChange={(e) => { const f = e.target.files?.[0]; if (f) pickFile(f); e.currentTarget.value = ""; }} />
+            <Button type="button" variant="ghost" size="icon" aria-label="Take photo or video" onClick={() => setCameraOpen(true)}>
+              <Camera className="h-5 w-5" />
+            </Button>
             <Button type="button" variant="ghost" size="icon" asChild>
               <label htmlFor={`img-${id}`} aria-label="Send image" className="cursor-pointer">
                 <ImageIcon className="h-5 w-5" />
@@ -1298,6 +1413,21 @@ function ConversationPage() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={cameraOpen} onOpenChange={(open) => { if (!open && cameraRecording) return; setCameraOpen(open); }}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Capture a photo or video</DialogTitle>
+            <DialogDescription>Your capture stays here until you choose to send it.</DialogDescription>
+          </DialogHeader>
+          <video ref={cameraVideoRef} autoPlay muted playsInline className="aspect-video w-full rounded-md bg-muted object-cover" />
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="outline" disabled={!cameraReady || cameraRecording} onClick={captureCameraPhoto}>Take photo</Button>
+            <Button type="button" disabled={!cameraReady} variant={cameraRecording ? "destructive" : "default"} onClick={toggleCameraRecording}>
+              {cameraRecording ? "Stop video" : "Record video"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {pending && attachmentEditing && <Suspense fallback={<p className="p-4">Loading attachment…</p>}><AttachmentEditor file={pending.file} url={pending.url} onClose={() => setAttachmentEditing(false)} onApply={file => { URL.revokeObjectURL(pending.url); setPending({ file, kind: file.type.startsWith("image/") ? "image" : "file", url: URL.createObjectURL(file) }); }} /></Suspense>}
       <Dialog open={!!editing} onOpenChange={open => { if (!open && !busy) setEditing(null); }}><DialogContent><DialogHeader><DialogTitle>Edit message</DialogTitle></DialogHeader><Textarea aria-label="Edited message" value={editText} onChange={e => setEditText(e.target.value)} maxLength={10000} /><DialogFooter><Button variant="ghost" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button><Button disabled={busy || !editText.trim()} onClick={saveEdit}>Save changes</Button></DialogFooter></DialogContent></Dialog>
       <Dialog open={wallpaperOpen} onOpenChange={setWallpaperOpen}>

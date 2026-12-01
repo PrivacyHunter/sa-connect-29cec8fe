@@ -1,15 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { canAssignRole, canManageAccount, type ManagementRole } from "./management-rules";
+import { canAssignRole, canManageAccount, canOpenPanel, type ManagementRole } from "./management-rules";
 
 export const getPanel = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
-  const access = await context.supabase.rpc("account_can_write");
-  if (access.error) throw access.error;
-  if (!access.data) return { authorized: false as const };
   const { data: role, error } = await context.supabase.from("user_roles").select("role").eq("user_id", context.userId).maybeSingle();
   if (error) throw error;
-  if (!role) return { authorized: false as const };
+  if (!role || !canOpenPanel(role.role as ManagementRole)) return { authorized: false as const };
   const { supabaseAdmin: admin } = await import("@/integrations/supabase/client.server");
   const [users, roles, controls, posts, reels, videos, listings, payments, premium, reports] = await Promise.all([
     admin.auth.admin.listUsers({ page: 1, perPage: 1000 }), admin.from("user_roles").select("*"), admin.from("account_controls").select("*"),
