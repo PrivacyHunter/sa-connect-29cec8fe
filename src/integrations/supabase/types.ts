@@ -20,6 +20,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           status?: string
           updated_at?: string
@@ -48,6 +49,7 @@ export type Database = {
           id: string
           target_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id: string
@@ -76,6 +78,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           callee_id: string
           caller_id: string
@@ -128,16 +131,17 @@ export type Database = {
           created_at: string
           from_user: string
           id: string
-          payload: Json
+          payload: NonNullable<Json>
           to_user: string
           type: string
         }
+        ComputedFields: never
         Insert: {
           conversation_id: string
           created_at?: string
           from_user: string
           id?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           to_user: string
           type: string
         }
@@ -146,7 +150,7 @@ export type Database = {
           created_at?: string
           from_user?: string
           id?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           to_user?: string
           type?: string
         }
@@ -180,6 +184,7 @@ export type Database = {
           conversation_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           cleared_at?: string
           conversation_id: string
@@ -215,6 +220,7 @@ export type Database = {
           id: string
           post_id: string
         }
+        ComputedFields: never
         Insert: {
           author_id: string
           body: string
@@ -251,6 +257,7 @@ export type Database = {
           enabled: boolean
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           enabled?: boolean
           user_id: string
@@ -276,6 +283,7 @@ export type Database = {
           id: string
           owner_id: string
         }
+        ComputedFields: never
         Insert: {
           contact_id: string
           created_at?: string
@@ -315,6 +323,7 @@ export type Database = {
           wrapped_key: string
           wrapper_public_key: string | null
         }
+        ComputedFields: never
         Insert: {
           conversation_id: string
           created_at?: string
@@ -367,6 +376,7 @@ export type Database = {
           pinned_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           conversation_id: string
           deleted_at?: string | null
@@ -415,6 +425,7 @@ export type Database = {
           pinned_body: string | null
           type: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -457,6 +468,7 @@ export type Database = {
           reason: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -487,6 +499,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           messages_sent?: number
           updated_at?: string
@@ -513,6 +526,7 @@ export type Database = {
           follower_id: string
           following_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           follower_id: string
@@ -554,6 +568,7 @@ export type Database = {
           status: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           category: string
           created_at?: string
@@ -596,6 +611,7 @@ export type Database = {
           message_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           message_id: string
@@ -629,6 +645,7 @@ export type Database = {
           message_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           delivered_at?: string
           message_id: string
@@ -663,6 +680,7 @@ export type Database = {
           id: string
           message_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           edited_at?: string
@@ -693,6 +711,7 @@ export type Database = {
           version_at: string | null
           wrapped_by: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           id?: string
@@ -725,6 +744,7 @@ export type Database = {
           message_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           conversation_id: string
           created_at?: string
@@ -755,6 +775,7 @@ export type Database = {
           user_id: string
           viewed_at: string
         }
+        ComputedFields: never
         Insert: {
           message_id: string
           user_id: string
@@ -798,6 +819,7 @@ export type Database = {
           reply_to_id: string | null
           sender_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           conversation_id: string
@@ -862,6 +884,7 @@ export type Database = {
           status: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -900,6 +923,7 @@ export type Database = {
           user_id: string
           verified_at: string | null
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           code_hash?: string | null
@@ -934,6 +958,7 @@ export type Database = {
           post_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           post_id: string
@@ -967,6 +992,7 @@ export type Database = {
           post_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           post_id: string
@@ -1001,6 +1027,7 @@ export type Database = {
           post_id: string
           url: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           position?: number
@@ -1030,6 +1057,7 @@ export type Database = {
           created_at: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           author_id: string
           caption?: string
@@ -1058,6 +1086,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           premium_until: string
           updated_at?: string
@@ -1092,6 +1121,7 @@ export type Database = {
           referral_code: string | null
           username: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           banner_url?: string | null
@@ -1128,6 +1158,7 @@ export type Database = {
           id: string
           reel_id: string
         }
+        ComputedFields: never
         Insert: {
           author_id: string
           body: string
@@ -1165,6 +1196,7 @@ export type Database = {
           reel_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           reel_id: string
@@ -1201,6 +1233,7 @@ export type Database = {
           music_title: string | null
           video_url: string
         }
+        ComputedFields: never
         Insert: {
           author_id: string
           caption?: string
@@ -1233,6 +1266,7 @@ export type Database = {
           referred_id: string
           referrer_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           referred_id: string
@@ -1272,6 +1306,7 @@ export type Database = {
           x_url: string
           youtube_url: string
         }
+        ComputedFields: never
         Insert: {
           facebook_url?: string
           id?: boolean
@@ -1304,6 +1339,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           message_tone?: string | null
           ringtone?: string | null
@@ -1334,6 +1370,7 @@ export type Database = {
           media_path: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           media_path: string
@@ -1361,6 +1398,7 @@ export type Database = {
           media_path: string
           owner_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1392,6 +1430,7 @@ export type Database = {
           id: string
           media_url: string
         }
+        ComputedFields: never
         Insert: {
           author_id: string
           caption?: string | null
@@ -1424,6 +1463,7 @@ export type Database = {
           story_id: string
           viewer_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           story_id: string
@@ -1457,6 +1497,7 @@ export type Database = {
           created_at: string
           subscriber_id: string
         }
+        ComputedFields: never
         Insert: {
           channel_id: string
           created_at?: string
@@ -1490,6 +1531,7 @@ export type Database = {
           blocker_id: string
           created_at: string
         }
+        ComputedFields: never
         Insert: {
           blocked_id: string
           blocker_id: string
@@ -1527,6 +1569,7 @@ export type Database = {
           title: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string
           created_at?: string
@@ -1561,6 +1604,7 @@ export type Database = {
           show_last_seen: boolean
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           show_contact_details?: boolean
           show_last_seen?: boolean
@@ -1591,6 +1635,7 @@ export type Database = {
           reporter_id: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           conversation_id: string
           created_at?: string
@@ -1638,6 +1683,7 @@ export type Database = {
           role: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           role: string
           user_id: string
@@ -1654,6 +1700,7 @@ export type Database = {
           user_id: string
           video_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           user_id: string
@@ -1688,6 +1735,7 @@ export type Database = {
           value: number
           video_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           user_id: string
@@ -1729,6 +1777,7 @@ export type Database = {
           video_url: string
           views: number
         }
+        ComputedFields: never
         Insert: {
           channel_id: string
           created_at?: string
@@ -1766,8 +1815,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      account_can_read: { Args: never; Returns: boolean }
-      account_can_write: { Args: never; Returns: boolean }
+      account_can_read: { Args: Record<PropertyKey, never>; Returns: boolean }
+      account_can_write: { Args: Record<PropertyKey, never>; Returns: boolean }
       can_download_from: { Args: { p_owner: string }; Returns: boolean }
       can_read_author_thread: { Args: { p_author: string }; Returns: boolean }
       can_view_profile: { Args: { p: string }; Returns: boolean }
@@ -1881,7 +1930,7 @@ export type Database = {
         }[]
       }
       storage_file_report: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           bucket: string
           created_at: string
@@ -1892,7 +1941,7 @@ export type Database = {
           size: number
         }[]
       }
-      touch_last_seen: { Args: never; Returns: undefined }
+      touch_last_seen: { Args: Record<PropertyKey, never>; Returns: undefined }
     }
     Enums: {
       [_ in never]: never
