@@ -1,5 +1,10 @@
 # Roadmap
 
+## Premium live panel
+- [x] Keep the existing staff-only list and grant/revoke controls; add opt-in live updates and automatic expiry status changes.
+- [x] Verify premium broadcasts, reconnect, role rules and status logic (15 tests passed); database triggers confirmed.
+- [ ] Verify the signed-in premium panel and live revoke against real accounts — blocked: requesting email has no matching preview session; user must sign in in preview.
+
 ## Latest request
 - [x] Allow staff roles to open the panel even when their account is read-only; keep member access and write restrictions enforced.
 - [x] Add an incoming-message alert action that opens the matching conversation.

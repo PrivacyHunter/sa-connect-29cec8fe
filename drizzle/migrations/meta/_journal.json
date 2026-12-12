@@ -281,6 +281,20 @@
       "when": 1793958587325,
       "tag": "0039_reactions_and_storage_report",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797102691597,
+      "tag": "0040_premium_panel_live_updates",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797102728678,
+      "tag": "0041_optimize_premium_live_policy",
+      "breakpoints": true
     }
   ]
 }

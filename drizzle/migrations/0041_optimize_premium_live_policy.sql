@@ -1,0 +1,1 @@
+ALTER POLICY "Staff receive premium panel updates" ON realtime.messages USING (realtime.topic() = 'staff:premium' AND EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = (SELECT auth.uid()) AND role IN ('admin','owner','developer')));

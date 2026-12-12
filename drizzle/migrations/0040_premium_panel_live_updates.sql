@@ -1,0 +1,5 @@
+CREATE OR REPLACE FUNCTION public.notify_premium_panel() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$ BEGIN IF EXISTS (SELECT 1 FROM changed_rows) THEN PERFORM realtime.send('{}'::jsonb, 'premium-changed', 'staff:premium', true); END IF; RETURN NULL; END; $$;
+CREATE TRIGGER premium_panel_insert AFTER INSERT ON public.premium_access REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION public.notify_premium_panel();
+CREATE TRIGGER premium_panel_update AFTER UPDATE ON public.premium_access REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION public.notify_premium_panel();
+CREATE TRIGGER premium_panel_delete AFTER DELETE ON public.premium_access REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION public.notify_premium_panel();
+CREATE POLICY "Staff receive premium panel updates" ON realtime.messages FOR SELECT TO authenticated USING (realtime.topic() = 'staff:premium' AND EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = auth.uid() AND role IN ('admin','owner','developer')));

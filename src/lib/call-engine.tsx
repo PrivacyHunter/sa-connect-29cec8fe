@@ -158,7 +158,7 @@ export function CallProvider({ meId, children }: { meId: string | null | undefin
           from_user: meId,
           to_user: to,
           type: "ice",
-          payload: { candidate: e.candidate.toJSON() } as unknown as Json,
+          payload: { candidate: e.candidate.toJSON() } as unknown as NonNullable<Json>,
         });
       }
     };
@@ -326,7 +326,7 @@ export function CallProvider({ meId, children }: { meId: string | null | undefin
         from_user: meId,
         to_user: calleeId,
         type: "offer",
-        payload: { sdp: offer, video } as unknown as Json,
+        payload: { sdp: offer, video } as unknown as NonNullable<Json>,
       });
       if (error) throw error;
       beginTimeouts();
@@ -362,7 +362,7 @@ export function CallProvider({ meId, children }: { meId: string | null | undefin
         from_user: meId!,
         to_user: offer.from_user,
         type: "answer",
-        payload: { sdp: answer } as unknown as Json,
+        payload: { sdp: answer } as unknown as NonNullable<Json>,
       });
       startedRef.current = Date.now();
       setState("connected");

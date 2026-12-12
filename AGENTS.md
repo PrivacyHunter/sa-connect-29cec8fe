@@ -25,3 +25,5 @@
 - Original message ciphertexts live in a separately premium-gated history table, so ordinary message reads cannot leak originals.
 - Attachment crop and video processing run lazily in the browser with bundled media tools, so originals stay local until users send them.
 - User visibility preferences are owner-scoped; database triggers null hidden last-seen values and contact reads enforce target preferences before returning details, so privacy cannot be bypassed by alternate clients.
+
+- Premium panel updates use a private staff-only data-free broadcast and refetch the authenticated panel query; local expiry timers update status without exposing subscription rows.
