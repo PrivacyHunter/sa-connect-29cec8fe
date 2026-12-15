@@ -35,6 +35,7 @@ import { useCurrentProfile } from "@/hooks/use-current-user";
 import { usePremium } from "@/hooks/use-premium";
 import { useMediaSrc } from "@/hooks/use-media-url";
 import { uploadFile } from "@/lib/media";
+import { sendAttachmentAfterUpload } from "@/lib/chat-media";
 import { decryptStoredText, encryptText, getKeyState, migrateConversationHistory, shareConversationKey, unlockWithPassword } from "@/lib/e2ee";
 import { canEditMessage, isOneViewExpired, oneViewReopenable, seenCountFor, tickState, type TickState } from "@/lib/chat-rules";
 import { exportChatText, filterMessages, messageText, type ChatFilter } from "@/lib/chat-search";
@@ -580,7 +581,7 @@ function ConversationPage() {
   }, [autoCall, me, isDm, other, chatBlocked, call, id, navigate]);
 
   async function send(kind: Message["kind"], body: string | null, mediaUrl: string | null, fileName: string | null, duration: number | null, oneViewFlag = oneView) {
-    if (!me) return;
+    if (!me) return false;
     const stored = body ? await encryptText(id, me.id, body) : null;
     const { data, error } = await supabase
       .from("messages")
@@ -599,7 +600,7 @@ function ConversationPage() {
       .single();
     if (error) {
       toast.error(error.message);
-      return;
+      return false;
     }
     setReplyTo(null);
     if (oneViewFlag) setOneView(false);
@@ -610,6 +611,7 @@ function ConversationPage() {
       qc.setQueryData<Message[]>(["messages", id], [...current, decrypted]);
     }
     qc.invalidateQueries({ queryKey: ["conversations"] });
+    return true;
   }
 
   const fullHistory = useQuery({
@@ -729,6 +731,22 @@ function ConversationPage() {
 
   /** Preview chosen media on-site first; it only uploads when the user sends it. */
   function pickFile(file: File) {
+    if (file.type.startsWith("video/")) {
+      const mime = file.type.split(";")[0]?.toLowerCase() ?? "";
+      const extensionByMime: Record<string, string> = {
+        "video/mp4": "mp4",
+        "video/webm": "webm",
+        "video/quicktime": "mov",
+        "video/x-m4v": "m4v",
+      };
+      const supportedExtensions = new Set(["mp4", "webm", "mov", "m4v"]);
+      const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+      const fallbackExtension = extensionByMime[mime];
+      if (!supportedExtensions.has(extension) && fallbackExtension) {
+        const baseName = file.name.replace(/\.[^.]+$/, "") || "video";
+        file = new File([file], `${baseName}.${fallbackExtension}`, { type: file.type });
+      }
+    }
     const kind: "image" | "file" = file.type.startsWith("image/") ? "image" : "file";
     setPending({ file, kind, url: URL.createObjectURL(file) });
   }
@@ -824,10 +842,14 @@ function ConversationPage() {
     const { file, kind, url } = pending;
     setBusy(true);
     try {
-      const path = await uploadFile("media", file);
-      await send(kind, null, path, file.name, null, oneView);
-      URL.revokeObjectURL(url);
-      setPending(null);
+      await sendAttachmentAfterUpload({
+        upload: () => uploadFile("media", file),
+        send: (path) => send(kind, null, path, file.name, null, oneView),
+        onSent: () => {
+          URL.revokeObjectURL(url);
+          setPending(null);
+        },
+      });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Upload failed");
     } finally {
@@ -1234,19 +1256,20 @@ function ConversationPage() {
           </div>
         )}
         {pending && (
-          <div className="mb-2 flex items-center gap-3 rounded-xl border border-border bg-card p-2">
-            {pending.kind === "image" ? (
-              <img src={pending.url} alt="Attachment preview" className="h-20 w-20 rounded-lg object-cover" />
-            ) : pending.file.type.startsWith("video/") ? (
-              <video src={pending.url} className="h-20 w-20 rounded-lg object-cover" muted playsInline />
-            ) : (
-              <span className="flex h-20 w-20 items-center justify-center rounded-lg bg-secondary">
+          <div className="mb-2 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 rounded-xl border border-border bg-card p-3">
+            <div className="min-w-0 space-y-2">
+              {pending.kind === "image" ? (
+                <img src={pending.url} alt="Attachment preview" className="max-h-64 max-w-full rounded-lg object-contain" />
+              ) : pending.file.type.startsWith("video/") ? (
+                <video src={pending.url} className="max-h-64 w-full rounded-lg bg-black object-contain" muted playsInline controls preload="metadata" aria-label="Video attachment preview" />
+              ) : (
+                <span className="flex h-20 w-20 items-center justify-center rounded-lg bg-secondary">
                 <FileText className="h-6 w-6" />
-              </span>
-            )}
-            <div className="min-w-0 flex-1">
+                </span>
+              )}
               <p className="truncate text-sm font-medium">{pending.file.name}</p>
-              {(pending.kind === "image" || pending.file.type.startsWith("video/")) && <Button type="button" size="sm" variant="outline" className="mt-1" onClick={() => setAttachmentEditing(true)}>{pending.kind === "image" ? <Crop className="mr-1 h-4 w-4" /> : <Scissors className="mr-1 h-4 w-4" />}{pending.kind === "image" ? "Crop" : "Trim"}</Button>}
+              <div className="flex flex-wrap gap-2">
+                {(pending.kind === "image" || pending.file.type.startsWith("video/")) && <Button type="button" size="sm" variant="outline" onClick={() => setAttachmentEditing(true)}>{pending.kind === "image" ? <Crop className="mr-1 h-4 w-4" /> : <Scissors className="mr-1 h-4 w-4" />}{pending.kind === "image" ? "Crop" : "Trim"}</Button>}
               <Button
                 type="button"
                 size="sm"
@@ -1258,6 +1281,7 @@ function ConversationPage() {
               >
                 <Eye className="mr-1.5 h-4 w-4" /> {oneView ? "One view: on" : "One view: off"}
               </Button>
+              </div>
             </div>
             <div className="flex flex-col gap-1.5">
               <Button type="button" size="sm" disabled={busy} onClick={sendPending} aria-label="Send attachment">

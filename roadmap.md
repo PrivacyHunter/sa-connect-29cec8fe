@@ -12,6 +12,9 @@
 - [ ] Verify admin access and sending with the owner's live account — blocked: Lovable Cloud database and session mint were unavailable during this turn.
 
 ## Current request
+- [x] Expand photo/video chat preview; include video playback controls and keep the preview if upload or message saving fails (unit tests added).
+- [ ] Verify Storage tab cleanup after premium revoke — blocked: current owner has no matching app auth account; a non-owner revoke target is awaiting user choice.
+- [ ] Confirm intended Cloud inactivity behavior — official docs say automatic pause is around 7 idle days, not configurable to 30 days; waiting for the user's preference.
 - [x] Fix new-member chat discovery (removed contact-only discovery restriction).
 - [x] Allow own-message edits within 15 minutes; premium members can read originals (deadline tests pass).
 - [x] Add image crop and selectable video trimming before sending (real browser video trim verified).
