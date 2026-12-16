@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { decryptStoredText } from "@/lib/e2ee";
 import { useCurrentProfile } from "@/hooks/use-current-user";
+import { totalUnread, unreadLabel, useUnreadCounts } from "@/hooks/use-unread-counts";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationMember } from "@/lib/types";
@@ -71,6 +72,8 @@ function ChatListPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
+  const unreadCounts = useUnreadCounts(me?.id).data ?? {};
+  const unreadTotal = totalUnread(unreadCounts);
   const conversations = useQuery({
     queryKey: ["conversations"],
     queryFn: async (): Promise<Conversation[]> => {
@@ -209,7 +212,10 @@ function ChatListPage() {
           </>
         ) : (
           <>
-            <h1 className="font-display text-2xl font-bold">Chats</h1>
+            <div>
+              <h1 className="font-display text-2xl font-bold">Chats</h1>
+              {unreadTotal > 0 && <p className="text-xs font-semibold text-gold">{unreadLabel(unreadTotal)}</p>}
+            </div>
             <div className="flex items-center gap-1">
               <Button
                 variant="ghost"
@@ -244,6 +250,7 @@ function ChatListPage() {
           >
             <t.icon className="h-4 w-4" />
             {t.label}
+            {(() => { const n = (conversations.data ?? []).filter((c) => c.type === t.key).reduce((sum, c) => sum + (unreadCounts[c.id] ?? 0), 0); return n > 0 ? <span aria-label={unreadLabel(n)} className="flex h-4 min-w-4 items-center justify-center rounded-full bg-gold px-1 text-[10px] font-bold text-black">{n > 99 ? "99+" : n}</span> : null; })()}
           </button>
         ))}
       </div>
@@ -276,9 +283,11 @@ function ChatListPage() {
         {list.map((c) => {
           const other = c.type === "dm" ? c.conversation_members.find((m) => m.user_id !== me?.id) : null;
           const mine = c.conversation_members.find((m) => m.user_id === me?.id);
+          const unreadCount = unreadCounts[c.id] ?? 0;
           const unread =
-            !!c.last_message_at &&
-            (!mine?.last_read_at || new Date(c.last_message_at) > new Date(mine.last_read_at));
+            unreadCount > 0 ||
+            (!!c.last_message_at &&
+              (!mine?.last_read_at || new Date(c.last_message_at) > new Date(mine.last_read_at)));
           const isSelected = selected.has(c.id);
 
           if (selectMode) {
@@ -336,7 +345,7 @@ function ChatListPage() {
                     <span className={cn("truncate text-sm", unread ? "font-bold" : "font-semibold")}>
                       {displayName(c, me?.id ?? "")}
                     </span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                    <span className={cn("shrink-0 text-[11px]", unread ? "font-bold text-gold" : "text-muted-foreground")}>
                       {timeAgo(c.last_message_at)}
                     </span>
                   </span>
@@ -350,7 +359,13 @@ function ChatListPage() {
                   </span>
                 </span>
                 {mine?.muted && <BellOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Muted chat" />}
-                {unread && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-gold" />}
+                {unreadCount > 0 ? (
+                  <span aria-label={unreadLabel(unreadCount)} className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-gold px-1.5 text-[11px] font-bold text-black">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                ) : unread ? (
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-gold" />
+                ) : null}
               </Link>
               <Button
                 variant="ghost"

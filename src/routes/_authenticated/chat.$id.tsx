@@ -530,12 +530,16 @@ function ConversationPage() {
   // mark read + scroll to bottom
   useEffect(() => {
     if (!me) return;
-    supabase
+    void supabase
       .from("conversation_members")
       .update({ last_read_at: new Date().toISOString() })
       .eq("conversation_id", id)
-      .eq("user_id", me.id);
-  }, [id, me]);
+      .eq("user_id", me.id)
+      .then(() => {
+        qc.invalidateQueries({ queryKey: ["unread-counts"] });
+        qc.invalidateQueries({ queryKey: ["conversations"] });
+      });
+  }, [id, me, qc]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });

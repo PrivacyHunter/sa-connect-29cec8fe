@@ -47,7 +47,7 @@ export function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const after = search.redirect ?? "/feed";
+  const after = search.redirect ?? "/chat";
 
   // Live check of a referral code: show who invited the new user
   useEffect(() => {

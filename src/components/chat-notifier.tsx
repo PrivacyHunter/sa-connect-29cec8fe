@@ -34,6 +34,7 @@ export function ChatNotifier({ meId }: { meId: string | undefined }) {
           body: string | null;
         };
         qc.invalidateQueries({ queryKey: ["conversations"] });
+        qc.invalidateQueries({ queryKey: ["unread-counts"] });
         if (m.sender_id === meId) return;
         const convs = qc.getQueryData<Conversation[]>(["conversations"]);
         const conv = convs?.find((c) => c.id === m.conversation_id);

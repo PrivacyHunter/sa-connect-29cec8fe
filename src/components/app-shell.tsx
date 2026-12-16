@@ -32,6 +32,7 @@ import { Brand } from "@/components/brand";
 import { UserAvatar } from "@/components/user-avatar";
 import type { Profile } from "@/lib/types";
 import { syncSoundPrefs } from "@/lib/notify";
+import { totalUnread, unreadLabel, useUnreadCounts } from "@/hooks/use-unread-counts";
 
 const NAV = [
   { to: "/chat", label: "Chat", icon: MessageCircle },
@@ -61,6 +62,7 @@ function Shell({ me }: { me: Profile | null | undefined }) {
   const queryClient = useQueryClient();
   const [collapsed, setCollapsed] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const unreadTotal = totalUnread(useUnreadCounts(me?.id).data);
 
   // Pull the account's saved notification tones so every device sounds the same.
   useEffect(() => { if (me?.id) void syncSoundPrefs(); }, [me?.id]);
@@ -96,8 +98,18 @@ function Shell({ me }: { me: Profile | null | undefined }) {
             : "text-muted-foreground hover:bg-secondary hover:text-foreground",
         )}
       >
-        <Icon className={cn("h-5 w-5 shrink-0", active && "text-gold")} />
+        <span className="relative shrink-0">
+          <Icon className={cn("h-5 w-5", active && "text-gold")} />
+          {item.to === "/chat" && unreadTotal > 0 && (
+            <span aria-label={unreadLabel(unreadTotal)} className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-gold px-1 text-[10px] font-bold text-black">
+              {unreadTotal > 99 ? "99+" : unreadTotal}
+            </span>
+          )}
+        </span>
         {!compact && <span>{item.label}</span>}
+        {!compact && item.to === "/chat" && unreadTotal > 0 && (
+          <span className="ml-auto text-xs font-semibold text-gold">{unreadLabel(unreadTotal)}</span>
+        )}
       </Link>
     );
   };
@@ -201,7 +213,7 @@ function Shell({ me }: { me: Profile | null | undefined }) {
       {/* Mobile bottom nav */}
       <nav className="fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 items-center border-t border-glass-border glass pb-[env(safe-area-inset-bottom)] lg:hidden">
         {NAV.slice(0, 2).map((item) => (
-          <BottomItem key={item.to} item={item} pathname={pathname} />
+          <BottomItem key={item.to} item={item} pathname={pathname} badge={item.to === "/chat" ? unreadTotal : 0} />
         ))}
         <Link
           to="/feed"
@@ -220,7 +232,7 @@ function Shell({ me }: { me: Profile | null | undefined }) {
   );
 }
 
-function BottomItem({ item, pathname }: { item: (typeof NAV)[number]; pathname: string }) {
+function BottomItem({ item, pathname, badge = 0 }: { item: (typeof NAV)[number]; pathname: string; badge?: number }) {
   const active = pathname.startsWith(item.to);
   const Icon = item.icon;
   return (
@@ -231,7 +243,14 @@ function BottomItem({ item, pathname }: { item: (typeof NAV)[number]; pathname: 
         active ? "text-gold" : "text-muted-foreground",
       )}
     >
-      <Icon className={cn("h-5 w-5", active && "scale-110")} />
+      <span className="relative">
+        <Icon className={cn("h-5 w-5", active && "scale-110")} />
+        {badge > 0 && (
+          <span aria-label={unreadLabel(badge)} className="absolute -right-2.5 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-gold px-1 text-[10px] font-bold text-black">
+            {badge > 99 ? "99+" : badge}
+          </span>
+        )}
+      </span>
       {item.label}
     </Link>
   );
