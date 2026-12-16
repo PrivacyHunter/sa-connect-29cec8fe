@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { decryptStoredText, ensureMyKeys } from "@/lib/e2ee";
 import { toast } from "sonner";
 import { ensureNotificationPermission, getSoundPrefs, playMessageTone, showNotification, unlockAudio } from "@/lib/notify";
+import { startScheduledProcessor } from "@/lib/scheduled-messages";
 import type { Conversation } from "@/lib/types";
 
 /** Global listener: ring + notify for new messages outside the open chat. */
@@ -18,6 +19,10 @@ export function ChatNotifier({ meId }: { meId: string | undefined }) {
     void ensureMyKeys(meId);
     void ensureNotificationPermission();
     unlockAudio();
+    const stopScheduled = startScheduledProcessor(meId, (conversationId) => {
+      void qc.invalidateQueries({ queryKey: ["messages", conversationId] });
+      void qc.invalidateQueries({ queryKey: ["conversations"] });
+    });
     const channel = supabase
       .channel(`notify-${meId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload) => {
@@ -63,6 +68,7 @@ export function ChatNotifier({ meId }: { meId: string | undefined }) {
       })
       .subscribe();
     return () => {
+      stopScheduled();
       supabase.removeChannel(channel);
     };
   }, [meId, navigate, pathname, qc]);

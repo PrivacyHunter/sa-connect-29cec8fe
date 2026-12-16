@@ -79,6 +79,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { ChatPicker } from "@/components/chat-picker";
+import { LongPressSendButton, SchedulePickerDialog, ScheduledCountButton, ScheduledListDialog } from "@/components/schedule-message";
+import { addScheduled, formatScheduleTime } from "@/lib/scheduled-messages";
 
 import { ReactionChips, ReactionPicker, toggleReaction, useConversationReactions, type Reaction } from "@/components/message-reactions";
 const AttachmentEditor = lazy(() => import("@/components/attachment-editor").then(m => ({ default: m.AttachmentEditor })));
@@ -220,6 +222,9 @@ function ConversationPage() {
   const recordStartRef = useRef(0);
   const call = useCallEngine();
   const [wallpaperOpen, setWallpaperOpen] = useState(false);
+  const [scheduledOpen, setScheduledOpen] = useState(false);
+  const [scheduleTarget, setScheduleTarget] = useState<"text" | "pending" | "voice" | null>(null);
+  const [pendingVoice, setPendingVoice] = useState<{ file: File; duration: number; url: string } | null>(null);
   const [wallpaper, setWallpaper] = useState<Wallpaper | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -857,6 +862,99 @@ function ConversationPage() {
     }
   }
 
+  async function sendVoiceNow() {
+    if (!pendingVoice || !me) return;
+    const { file, duration, url } = pendingVoice;
+    setBusy(true);
+    try {
+      const path = await uploadFile("media", file);
+      if (await send("voice", null, path, file.name, duration)) {
+        URL.revokeObjectURL(url);
+        setPendingVoice(null);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not send voice note");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Schedule whatever is in the composer (text / attachment / voice) for sendAt. */
+  async function scheduleCurrent(sendAt: number) {
+    if (!me || !scheduleTarget) return;
+    setBusy(true);
+    try {
+      if (scheduleTarget === "text") {
+        const t = text.trim();
+        if (!t) return;
+        await addScheduled({
+          conversationId: id,
+          senderId: me.id,
+          kind: "text",
+          body: await encryptText(id, me.id, t),
+          preview: t.slice(0, 80),
+          mediaPath: null,
+          fileName: null,
+          durationSeconds: null,
+          oneView,
+          replyToId: replyTo?.id ?? null,
+          sendAt,
+        });
+        setText("");
+        setReplyTo(null);
+        if (oneView) setOneView(false);
+        setActivity("idle");
+      } else if (scheduleTarget === "pending" && pending) {
+        const { file, kind, url } = pending;
+        const path = await uploadFile("media", file);
+        await addScheduled({
+          conversationId: id,
+          senderId: me.id,
+          kind,
+          body: null,
+          preview: file.type.startsWith("video/") ? `🎬 ${file.name}` : kind === "image" ? `📷 ${file.name}` : `📎 ${file.name}`,
+          mediaPath: path,
+          fileName: file.name,
+          durationSeconds: null,
+          oneView,
+          replyToId: replyTo?.id ?? null,
+          sendAt,
+        });
+        URL.revokeObjectURL(url);
+        setPending(null);
+        setReplyTo(null);
+        if (oneView) setOneView(false);
+      } else if (scheduleTarget === "voice" && pendingVoice) {
+        const { file, duration, url } = pendingVoice;
+        const path = await uploadFile("media", file);
+        await addScheduled({
+          conversationId: id,
+          senderId: me.id,
+          kind: "voice",
+          body: null,
+          preview: `🎤 Voice note (${formatDuration(duration)})`,
+          mediaPath: path,
+          fileName: file.name,
+          durationSeconds: duration,
+          oneView,
+          replyToId: replyTo?.id ?? null,
+          sendAt,
+        });
+        URL.revokeObjectURL(url);
+        setPendingVoice(null);
+        setReplyTo(null);
+        if (oneView) setOneView(false);
+      }
+      toast.success(`Scheduled for ${formatScheduleTime(sendAt)}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not schedule message");
+      throw err;
+    } finally {
+      setBusy(false);
+      setScheduleTarget(null);
+    }
+  }
+
   async function toggleRecording() {
     if (recording) {
       recorderRef.current?.stop();
@@ -876,15 +974,8 @@ function ConversationPage() {
         const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
         const duration = Math.max(1, Math.round((Date.now() - recordStartRef.current) / 1000));
         const file = new File([blob], `voice-${Date.now()}.webm`, { type: blob.type });
-        setBusy(true);
-        try {
-          const path = await uploadFile("media", file);
-          await send("voice", null, path, file.name, duration);
-        } catch (err) {
-          toast.error(err instanceof Error ? err.message : "Could not send voice note");
-        } finally {
-          setBusy(false);
-        }
+        // Preview first so the voice note can be sent now (tap) or scheduled (hold send 3s).
+        setPendingVoice({ file, duration, url: URL.createObjectURL(blob) });
       };
       rec.start();
       setRecording(true);
@@ -1284,13 +1375,44 @@ function ConversationPage() {
               </div>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Button type="button" size="sm" disabled={busy} onClick={sendPending} aria-label="Send attachment">
+              <LongPressSendButton
+                busy={busy}
+                label="Send attachment — hold 3 seconds to schedule"
+                onSend={() => void sendPending()}
+                onLongPress={() => setScheduleTarget("pending")}
+              >
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send
-              </Button>
+              </LongPressSendButton>
               <Button type="button" size="sm" variant="ghost" onClick={cancelPending} aria-label="Cancel attachment">
                 <X className="h-4 w-4" /> Cancel
               </Button>
             </div>
+          </div>
+        )}
+        {pendingVoice && (
+          <div className="mb-2 flex items-center gap-3 rounded-xl border border-border bg-card p-3">
+            <audio src={pendingVoice.url} controls className="h-10 min-w-0 flex-1" aria-label="Voice note preview" />
+            <span className="shrink-0 text-sm text-muted-foreground">{formatDuration(pendingVoice.duration)}</span>
+            <LongPressSendButton
+              busy={busy}
+              label="Send voice note — hold 3 seconds to schedule"
+              onSend={() => void sendVoiceNow()}
+              onLongPress={() => setScheduleTarget("voice")}
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send
+            </LongPressSendButton>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Discard voice note"
+              onClick={() => {
+                URL.revokeObjectURL(pendingVoice.url);
+                setPendingVoice(null);
+              }}
+            >
+              <X className="h-4 w-4" /> Cancel
+            </Button>
           </div>
         )}
         <div className="flex items-center gap-2">
@@ -1388,9 +1510,17 @@ function ConversationPage() {
                 placeholder={oneView ? "One-view message — type and send" : "Type a message"}
               />
             )}
-            <Button type="submit" size="icon" disabled={!text.trim()} aria-label="Send">
+            <ScheduledCountButton conversationId={id} onClick={() => setScheduledOpen(true)} />
+            <LongPressSendButton
+              disabled={!text.trim()}
+              className="h-10 w-10 px-0"
+              onSend={() => void submitText({ preventDefault: () => {} } as FormEvent)}
+              onLongPress={() => {
+                if (text.trim()) setScheduleTarget("text");
+              }}
+            >
               <Send className="h-4 w-4" />
-            </Button>
+            </LongPressSendButton>
           </>
         ) : (
           <p className="w-full py-2 text-center text-sm text-muted-foreground">
@@ -1399,6 +1529,22 @@ function ConversationPage() {
         )}
         </div>
       </form>
+
+      <SchedulePickerDialog
+        open={scheduleTarget !== null}
+        onOpenChange={(o) => !o && setScheduleTarget(null)}
+        preview={
+          scheduleTarget === "text"
+            ? text.trim().slice(0, 80)
+            : scheduleTarget === "voice"
+              ? `🎤 Voice note (${pendingVoice ? formatDuration(pendingVoice.duration) : ""})`
+              : pending
+                ? `📎 ${pending.file.name}`
+                : ""
+        }
+        onConfirm={scheduleCurrent}
+      />
+      <ScheduledListDialog open={scheduledOpen} onOpenChange={setScheduledOpen} conversationId={id} />
 
       <AlertDialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>
