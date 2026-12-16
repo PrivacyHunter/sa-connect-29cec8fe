@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { isDisposableEmail, passwordProblems } from "@/lib/signup-rules";
 import { setupKeysAfterSignIn } from "@/lib/e2ee";
-import { createFileRoute, useSearch, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useSearch, useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { ArrowRight, Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
@@ -268,7 +268,7 @@ export function AuthPage() {
         <p className="mt-6 flex items-center justify-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4 text-primary" /> Your connection, kept private.</p>
       </section>
       </main>
-      <footer className="auth-footer"><span>© SA Connect</span><span>CHAT · SHARE · WATCH · CONNECT</span></footer>
+      <footer className="auth-footer"><span>© SA Connect</span><Link to="/privacy" className="underline">Privacy Policy</Link><span>CHAT · SHARE · WATCH · CONNECT</span></footer>
     </div>
   );
 }
