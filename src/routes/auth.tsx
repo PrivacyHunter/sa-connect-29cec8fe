@@ -3,7 +3,6 @@ import { isDisposableEmail, passwordProblems } from "@/lib/signup-rules";
 import { setupKeysAfterSignIn } from "@/lib/e2ee";
 import { createFileRoute, useSearch, useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
 import { toast } from "sonner";
 import { ArrowRight, Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -66,9 +65,19 @@ export function AuthPage() {
   }, [referral]);
 
   useEffect(() => {
+    // Surface OAuth errors returned in the URL instead of a silent 404/dead end.
+    const params = new URLSearchParams(window.location.search);
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const oauthError = params.get("error_description") ?? hash.get("error_description");
+    if (oauthError) toast.error(decodeURIComponent(oauthError.replace(/\+/g, " ")));
     supabase.auth.getUser().then(({ data }) => {
       if (data.user) navigate({ to: after, replace: true });
     });
+    // OAuth redirect lands here with a code/hash; navigate once session exists.
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) navigate({ to: after, replace: true });
+    });
+    return () => sub.subscription.unsubscribe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -118,14 +127,21 @@ export function AuthPage() {
   async function social() {
     setBusy(true);
     try {
-    const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
-    });
-    if (result.error) toast.error(result.error.message);
-    if (!result.redirected && !result.error) navigate({ to: after, replace: true });
+      // Native Supabase OAuth: the Lovable broker only serves Lovable
+      // domains and returns 404 on saconnect.vercel.app. Supabase must have
+      // the Google provider enabled and this redirect URL whitelisted.
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/auth?redirect=${encodeURIComponent(after)}`,
+        },
+      });
+      if (error) throw error;
+      // Browser is redirecting to Google; keep the button busy.
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Google sign-in failed");
-    } finally { setBusy(false); }
+      setBusy(false);
+    }
   }
 
   async function forgot() {

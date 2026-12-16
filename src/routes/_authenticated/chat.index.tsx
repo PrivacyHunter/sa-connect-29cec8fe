@@ -85,20 +85,23 @@ function ChatListPage() {
       // return only my membership row, so every DM lost the other person's name.
       const { data: members, error: mErr } = await supabase
         .from("conversation_members")
-        .select("user_id, last_read_at, muted, deleted_at, pinned_at, profiles(*)")
+        .select("conversation_id, user_id, last_read_at, muted, deleted_at, pinned_at, profiles(*)")
         .in("conversation_id", rows.map((r) => r.id));
       if (mErr) throw mErr;
       const byConv = new Map<string, ConversationMember[]>();
       for (const m of (members ?? []) as ConversationMember[]) {
-        if (m.deleted_at) continue;
-        const list = byConv.get(m.conversation_id!) ?? [];
+        if (!m.conversation_id) continue;
+        const list = byConv.get(m.conversation_id) ?? [];
         list.push(m);
-        byConv.set(m.conversation_id!, list);
+        byConv.set(m.conversation_id, list);
       }
       // A chat I deleted stays hidden until someone writes again.
-      const visible = rows.filter((c) =>
-        byConv.get(c.id)?.some((m) => m.user_id === (me?.id ?? "")),
-      );
+      const visible = rows.filter((c) => {
+        const mine = byConv.get(c.id)?.find((m) => m.user_id === (me?.id ?? ""));
+        if (!mine) return false;
+        if (!mine.deleted_at) return true;
+        return !!c.last_message_at && new Date(c.last_message_at) > new Date(mine.deleted_at);
+      });
       // Encrypted previews are decrypted locally with the conversation key.
       return Promise.all(visible.map(async (c) => {
         const withMembers = { ...c, conversation_members: byConv.get(c.id) ?? [] };
