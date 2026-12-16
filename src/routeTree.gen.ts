@@ -22,6 +22,7 @@ import { Route as AuthenticatedMarketplaceRouteImport } from './routes/_authenti
 import { Route as AuthenticatedPanelRouteImport } from './routes/_authenticated/panel'
 import { Route as AuthenticatedPremiumRouteImport } from './routes/_authenticated/premium'
 import { Route as AuthenticatedReelsRouteImport } from './routes/_authenticated/reels'
+import { Route as ApiKeepaliveRouteImport } from './routes/api/keepalive'
 import { Route as AuthenticatedChatIndexRouteImport } from './routes/_authenticated/chat.index'
 import { Route as AuthenticatedChatIdRouteImport } from './routes/_authenticated/chat.$id'
 import { Route as AuthenticatedProfileUsernameRouteImport } from './routes/_authenticated/profile.$username'
@@ -93,6 +94,11 @@ const AuthenticatedReelsRoute = AuthenticatedReelsRouteImport.update({
   path: '/reels',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiKeepaliveRoute = ApiKeepaliveRouteImport.update({
+  id: '/api/keepalive',
+  path: '/api/keepalive',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedChatIndexRoute = AuthenticatedChatIndexRouteImport.update({
   id: '/chat/',
   path: '/chat/',
@@ -134,6 +140,7 @@ export interface FileRoutesByFullPath {
   '/panel': typeof AuthenticatedPanelRoute
   '/premium': typeof AuthenticatedPremiumRoute
   '/reels': typeof AuthenticatedReelsRoute
+  '/api/keepalive': typeof ApiKeepaliveRoute
   '/chat/$id': typeof AuthenticatedChatIdRoute
   '/profile/$username': typeof AuthenticatedProfileUsernameRoute
   '/videos/$id': typeof AuthenticatedVideosIdRoute
@@ -153,6 +160,7 @@ export interface FileRoutesByTo {
   '/panel': typeof AuthenticatedPanelRoute
   '/premium': typeof AuthenticatedPremiumRoute
   '/reels': typeof AuthenticatedReelsRoute
+  '/api/keepalive': typeof ApiKeepaliveRoute
   '/chat/$id': typeof AuthenticatedChatIdRoute
   '/profile/$username': typeof AuthenticatedProfileUsernameRoute
   '/videos/$id': typeof AuthenticatedVideosIdRoute
@@ -174,6 +182,7 @@ export interface FileRoutesById {
   '/_authenticated/panel': typeof AuthenticatedPanelRoute
   '/_authenticated/premium': typeof AuthenticatedPremiumRoute
   '/_authenticated/reels': typeof AuthenticatedReelsRoute
+  '/api/keepalive': typeof ApiKeepaliveRoute
   '/_authenticated/chat/$id': typeof AuthenticatedChatIdRoute
   '/_authenticated/profile/$username': typeof AuthenticatedProfileUsernameRoute
   '/_authenticated/videos/$id': typeof AuthenticatedVideosIdRoute
@@ -195,6 +204,7 @@ export interface FileRouteTypes {
     | '/panel'
     | '/premium'
     | '/reels'
+    | '/api/keepalive'
     | '/chat/$id'
     | '/profile/$username'
     | '/videos/$id'
@@ -214,6 +224,7 @@ export interface FileRouteTypes {
     | '/panel'
     | '/premium'
     | '/reels'
+    | '/api/keepalive'
     | '/chat/$id'
     | '/profile/$username'
     | '/videos/$id'
@@ -234,6 +245,7 @@ export interface FileRouteTypes {
     | '/_authenticated/panel'
     | '/_authenticated/premium'
     | '/_authenticated/reels'
+    | '/api/keepalive'
     | '/_authenticated/chat/$id'
     | '/_authenticated/profile/$username'
     | '/_authenticated/videos/$id'
@@ -247,6 +259,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiKeepaliveRoute: typeof ApiKeepaliveRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -342,6 +355,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReelsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/keepalive': {
+      id: '/api/keepalive'
+      path: '/api/keepalive'
+      fullPath: '/api/keepalive'
+      preLoaderRoute: typeof ApiKeepaliveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/chat/': {
       id: '/_authenticated/chat/'
       path: '/chat'
@@ -421,6 +441,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiKeepaliveRoute: ApiKeepaliveRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
