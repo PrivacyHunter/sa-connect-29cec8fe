@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, Loader2, X } from "lucide-react";
+import { ImagePlus, Loader2, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadFile } from "@/lib/media";
@@ -14,6 +14,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
+// Crop + photo filters editor, loaded on demand (same as in chat).
+const AttachmentEditor = lazy(() =>
+  import("@/components/attachment-editor").then((m) => ({ default: m.AttachmentEditor })),
+);
+
 export function ComposePostDialog({
   open,
   onOpenChange,
@@ -25,6 +30,7 @@ export function ComposePostDialog({
   const [caption, setCaption] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<{ index: number; file: File; url: string } | null>(null);
 
   async function submit() {
     setBusy(true);
@@ -72,11 +78,20 @@ export function ComposePostDialog({
           <div className="flex flex-wrap gap-2">
             {files.map((f, i) => (
               <div key={i} className="relative">
-                <img
-                  src={URL.createObjectURL(f)}
-                  alt="Preview"
-                  className="h-16 w-16 rounded-lg object-cover"
-                />
+                <button
+                  type="button"
+                  aria-label="Edit photo: crop and filters"
+                  onClick={() => setEditing({ index: i, file: f, url: URL.createObjectURL(f) })}
+                >
+                  <img
+                    src={URL.createObjectURL(f)}
+                    alt="Preview"
+                    className="h-16 w-16 rounded-lg object-cover"
+                  />
+                  <span className="absolute bottom-1 left-1 rounded-full bg-foreground/80 p-1 text-background">
+                    <Wand2 className="h-3 w-3" />
+                  </span>
+                </button>
                 <button
                   onClick={() => setFiles((fs) => fs.filter((_, j) => j !== i))}
                   className="absolute -right-1.5 -top-1.5 rounded-full bg-foreground p-0.5 text-background"
@@ -87,6 +102,11 @@ export function ComposePostDialog({
               </div>
             ))}
           </div>
+        )}
+        {files.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            Tap a photo to crop it or add a filter before posting.
+          </p>
         )}
         <PhotoPrivacyCheck key={files.length} files={files} />
         <div className="flex items-center justify-between">
@@ -107,6 +127,21 @@ export function ComposePostDialog({
           </Button>
         </div>
       </DialogContent>
+      {editing && (
+        <Suspense fallback={<p className="p-4">Loading editor…</p>}>
+          <AttachmentEditor
+            file={editing.file}
+            url={editing.url}
+            onClose={() => {
+              URL.revokeObjectURL(editing.url);
+              setEditing(null);
+            }}
+            onApply={(file) =>
+              setFiles((fs) => fs.map((f, j) => (j === editing.index ? file : f)))
+            }
+          />
+        </Suspense>
+      )}
     </Dialog>
   );
 }

@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, Loader2, Newspaper, Plus, Sparkles } from "lucide-react";
+import { Camera, Loader2, Newspaper, Plus, Sparkles, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentProfile } from "@/hooks/use-current-user";
@@ -23,6 +23,11 @@ import { ComposePostDialog } from "@/components/compose-post-dialog";
 import { StoryViewer, type StoryGroup } from "@/components/story-viewer";
 import { UserAvatar } from "@/components/user-avatar";
 import { EmptyState } from "@/components/empty-state";
+
+// Crop + photo filters editor for story photos, loaded on demand.
+const AttachmentEditor = lazy(() =>
+  import("@/components/attachment-editor").then((m) => ({ default: m.AttachmentEditor })),
+);
 
 export const Route = createFileRoute("/_authenticated/feed")({
   head: () => ({
@@ -47,6 +52,7 @@ function FeedPage() {
   const [storyFile, setStoryFile] = useState<File | null>(null);
   const [storyCaption, setStoryCaption] = useState("");
   const [busy, setBusy] = useState(false);
+  const [storyEditing, setStoryEditing] = useState<{ file: File; url: string } | null>(null);
   const myStoryInput = useRef<HTMLInputElement>(null);
 
   const posts = useQuery({
@@ -239,12 +245,24 @@ function FeedPage() {
               placeholder="Caption (optional)"
             />
             <div className="flex justify-between text-sm">
-              <button
-                className="font-medium text-gold hover:underline"
-                onClick={() => myStoryInput.current?.click()}
-              >
-                Change media
-              </button>
+              <span className="flex items-center gap-3">
+                <button
+                  className="font-medium text-gold hover:underline"
+                  onClick={() => myStoryInput.current?.click()}
+                >
+                  Change media
+                </button>
+                {storyFile && storyFile.type.startsWith("image/") && (
+                  <button
+                    className="flex items-center gap-1 font-medium text-gold hover:underline"
+                    onClick={() =>
+                      setStoryEditing({ file: storyFile, url: URL.createObjectURL(storyFile) })
+                    }
+                  >
+                    <Wand2 className="h-3.5 w-3.5" /> Filters
+                  </button>
+                )}
+              </span>
               <Button onClick={addStory} disabled={!storyFile || busy}>
                 {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />} Share story
               </Button>
@@ -255,6 +273,19 @@ function FeedPage() {
           </div>
         </DialogContent>
       </Dialog>
+      {storyEditing && (
+        <Suspense fallback={<p className="p-4">Loading editor…</p>}>
+          <AttachmentEditor
+            file={storyEditing.file}
+            url={storyEditing.url}
+            onClose={() => {
+              URL.revokeObjectURL(storyEditing.url);
+              setStoryEditing(null);
+            }}
+            onApply={(file) => setStoryFile(file)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

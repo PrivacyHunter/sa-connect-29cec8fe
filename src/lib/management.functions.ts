@@ -113,9 +113,17 @@ export const manageAccount = createServerFn({ method: "POST" }).middleware([requ
           throw new Error("This account always keeps Premium");
         }
         const result = await admin.from("premium_access").delete().eq("user_id", target); if (result.error) throw result.error;
+        // Revoke cleanup: delete this user's unused files only (referenced
+        // files, wallpapers, payment proofs and <24h uploads are kept).
+        // A cleanup failure must not undo or block the revoke itself.
+        let cleaned = 0;
+        try {
+          const { cleanupUserUnusedFiles } = await import("./storage-cleanup.functions");
+          cleaned = (await cleanupUserUnusedFiles(admin, { userId: target, actorId: context.userId })).removed;
+        } catch { /* daily storage cleanup in the panel will catch leftovers */ }
         const notify = await admin.from("user_notifications").insert({
           user_id: target, title: "Premium removed",
-          body: "Your Premium access was removed by the team.", kind: "warning",
+          body: `Your Premium access was removed by the team.${cleaned ? ` ${cleaned} unused file${cleaned === 1 ? "" : "s"} were removed from storage.` : ""}`, kind: "warning",
         }); if (notify.error) throw notify.error;
       } else {
         const { data: existing } = await admin.from("premium_access").select("premium_until").eq("user_id", target).maybeSingle();

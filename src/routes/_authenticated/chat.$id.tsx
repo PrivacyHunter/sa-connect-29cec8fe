@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useNavigate, createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -21,6 +21,7 @@ import {
   Pin,
   Play,
   Pencil,
+  RotateCcw,
   Crop,
   Scissors,
   Send,
@@ -35,7 +36,13 @@ import { useCurrentProfile } from "@/hooks/use-current-user";
 import { usePremium } from "@/hooks/use-premium";
 import { useMediaSrc } from "@/hooks/use-media-url";
 import { uploadFile } from "@/lib/media";
-import { sendAttachmentAfterUpload } from "@/lib/chat-media";
+import {
+  attachmentKind,
+  clipboardMediaFiles,
+  MAX_PENDING_ATTACHMENTS,
+  normalizeAttachmentFile,
+  sendAttachmentAfterUpload,
+} from "@/lib/chat-media";
 import { decryptStoredText, encryptText, getKeyState, migrateConversationHistory, shareConversationKey, unlockWithPassword } from "@/lib/e2ee";
 import { canEditMessage, isOneViewExpired, oneViewReopenable, seenCountFor, tickState, type TickState } from "@/lib/chat-rules";
 import { exportChatText, filterMessages, messageText, type ChatFilter } from "@/lib/chat-search";
@@ -86,6 +93,15 @@ import { ReactionChips, ReactionPicker, toggleReaction, useConversationReactions
 const AttachmentEditor = lazy(() => import("@/components/attachment-editor").then(m => ({ default: m.AttachmentEditor })));
 
 type Wallpaper = { kind: "preset"; id: string } | { kind: "image"; path: string };
+
+/** One not-yet-sent attachment sitting in the composer preview tray. */
+type PendingAttachment = {
+  id: string;
+  file: File;
+  kind: "image" | "file";
+  url: string;
+  source: "paste" | "camera" | "file";
+};
 
 const WALLPAPER_PRESETS: { id: string; label: string; style: CSSProperties }[] = [
   {
@@ -200,8 +216,9 @@ function ConversationPage() {
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const [oneView, setOneView] = useState(false);
-  const [pending, setPending] = useState<{ file: File; kind: "image" | "file"; url: string } | null>(null);
-  const [attachmentEditing, setAttachmentEditing] = useState(false);
+  const [pendingList, setPendingList] = useState<PendingAttachment[]>([]);
+  const [activePendingId, setActivePendingId] = useState<string | null>(null);
+  const [attachmentEditingId, setAttachmentEditingId] = useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraRecording, setCameraRecording] = useState(false);
@@ -219,6 +236,10 @@ function ConversationPage() {
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const cameraRecorderRef = useRef<MediaRecorder | null>(null);
   const cameraChunksRef = useRef<Blob[]>([]);
+  // Mirror of pendingList for use inside paste/unmount handlers, which must
+  // not depend on the render they were registered in.
+  const pendingListRef = useRef<PendingAttachment[]>([]);
+  const canPasteMediaRef = useRef(false);
   const recordStartRef = useRef(0);
   const call = useCallEngine();
   const [wallpaperOpen, setWallpaperOpen] = useState(false);
@@ -568,6 +589,9 @@ function ConversationPage() {
   });
   const iBlocked = !!blockState.data?.iBlocked;
   const chatBlocked = !!blockState.data?.blocked;
+  canPasteMediaRef.current = canPost && !chatBlocked;
+  const activePending = pendingList.find((item) => item.id === activePendingId) ?? pendingList[0] ?? null;
+  const editingPending = pendingList.find((item) => item.id === attachmentEditingId) ?? null;
   const { others: activity, setActivity } = useChatActivity(id, me?.id, !chatBlocked);
   const activeEntries = Object.entries(activity);
   const activityKind = activeEntries.some(([, a]) => a === "recording") ? "recording" : activeEntries.length ? "typing" : null;
@@ -589,7 +613,7 @@ function ConversationPage() {
     void navigate({ to: "/chat/$id", params: { id }, search: {}, replace: true });
   }, [autoCall, me, isDm, other, chatBlocked, call, id, navigate]);
 
-  async function send(kind: Message["kind"], body: string | null, mediaUrl: string | null, fileName: string | null, duration: number | null, oneViewFlag = oneView) {
+  async function send(kind: Message["kind"], body: string | null, mediaUrl: string | null, fileName: string | null, duration: number | null, oneViewFlag = oneView, replyToId?: string | null) {
     if (!me) return false;
     const stored = body ? await encryptText(id, me.id, body) : null;
     const { data, error } = await supabase
@@ -603,7 +627,7 @@ function ConversationPage() {
         file_name: fileName,
         duration_seconds: duration,
         one_view: oneViewFlag,
-        reply_to_id: replyTo?.id ?? null,
+        reply_to_id: replyToId !== undefined ? replyToId : (replyTo?.id ?? null),
       })
       .select("*, profiles!messages_sender_id_fkey(*), message_deletes(user_id), message_views(user_id), message_deliveries(user_id)")
       .single();
@@ -738,36 +762,100 @@ function ConversationPage() {
     await send("text", t, null, null, null);
   }
 
-  /** Preview chosen media on-site first; it only uploads when the user sends it. */
-  function pickFile(file: File) {
-    if (file.type.startsWith("video/")) {
-      const mime = file.type.split(";")[0]?.toLowerCase() ?? "";
-      const extensionByMime: Record<string, string> = {
-        "video/mp4": "mp4",
-        "video/webm": "webm",
-        "video/quicktime": "mov",
-        "video/x-m4v": "m4v",
-      };
-      const supportedExtensions = new Set(["mp4", "webm", "mov", "m4v"]);
-      const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
-      const fallbackExtension = extensionByMime[mime];
-      if (!supportedExtensions.has(extension) && fallbackExtension) {
-        const baseName = file.name.replace(/\.[^.]+$/, "") || "video";
-        file = new File([file], `${baseName}.${fallbackExtension}`, { type: file.type });
-      }
-    }
-    const kind: "image" | "file" = file.type.startsWith("image/") ? "image" : "file";
-    setPending({ file, kind, url: URL.createObjectURL(file) });
+  function commitPending(next: PendingAttachment[]) {
+    pendingListRef.current = next;
+    setPendingList(next);
+    setActivePendingId((current) =>
+      current && next.some((item) => item.id === current) ? current : (next[0]?.id ?? null),
+    );
   }
 
-  function handleComposerPaste(event: ClipboardEvent<HTMLFormElement>) {
-    const file = Array.from(event.clipboardData.items)
-      .map((item) => item.getAsFile())
-      .find((item) => item && (item.type.startsWith("image/") || item.type.startsWith("video/")));
-    if (!file) return;
-    event.preventDefault();
-    pickFile(file);
+  /**
+   * Preview chosen/pasted/captured media on-site first; it only uploads when
+   * the user sends it. New items join the tray instead of replacing it, so
+   * several photos/videos can be pasted or picked and sent together.
+   */
+  function addPendingFiles(files: File[], source: PendingAttachment["source"]) {
+    if (!files.length) return;
+    const room = MAX_PENDING_ATTACHMENTS - pendingListRef.current.length;
+    if (room <= 0) {
+      toast.error(`You can preview up to ${MAX_PENDING_ATTACHMENTS} attachments at a time. Send or cancel some first.`);
+      return;
+    }
+    const accepted = files.slice(0, room);
+    if (accepted.length < files.length) {
+      toast.error(`Only the first ${accepted.length} were added — up to ${MAX_PENDING_ATTACHMENTS} attachments at a time.`);
+    }
+    const items = accepted.map((raw) => {
+      const file = normalizeAttachmentFile(raw);
+      return {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+        file,
+        kind: attachmentKind(file),
+        url: URL.createObjectURL(file),
+        source,
+      } satisfies PendingAttachment;
+    });
+    commitPending([...pendingListRef.current, ...items]);
+    // Show the newest capture/paste large; earlier items stay as thumbnails.
+    setActivePendingId(items[items.length - 1]!.id);
   }
+
+  function pickFile(file: File, source: PendingAttachment["source"] = "file") {
+    addPendingFiles([file], source);
+  }
+
+  function removePending(item: PendingAttachment) {
+    URL.revokeObjectURL(item.url);
+    if (attachmentEditingId === item.id) setAttachmentEditingId(null);
+    commitPending(pendingListRef.current.filter((entry) => entry.id !== item.id));
+  }
+
+  function cancelPending() {
+    pendingListRef.current.forEach((item) => URL.revokeObjectURL(item.url));
+    setAttachmentEditingId(null);
+    commitPending([]);
+  }
+
+  /** Discard a camera capture and reopen the camera to take it again. */
+  function retakePending(item: PendingAttachment) {
+    removePending(item);
+    setCameraOpen(true);
+  }
+
+  // Ctrl+V anywhere in the chat (not just the composer) previews pasted
+  // photos/videos. Pastes aimed at another text field or an open dialog
+  // (search, edit, report, camera…) are left alone, and a plain-text paste
+  // into the composer still inserts text as usual.
+  useEffect(() => {
+    function onPaste(event: ClipboardEvent) {
+      if (event.defaultPrevented || !canPasteMediaRef.current) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target?.closest('[role="dialog"], [role="alertdialog"], textarea, [contenteditable="true"]')) return;
+      const input = target?.closest("input");
+      if (input && !input.hasAttribute("data-chat-composer")) return;
+      const files = clipboardMediaFiles(event.clipboardData);
+      if (!files.length) return;
+      event.preventDefault();
+      addPendingFiles(files, "paste");
+    }
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+    // addPendingFiles only touches refs/setState, so one registration is enough.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Unsent previews belong to this conversation only: drop them (and their
+  // object URLs) when switching chats or leaving the page.
+  useEffect(() => {
+    return () => {
+      pendingListRef.current.forEach((item) => URL.revokeObjectURL(item.url));
+      pendingListRef.current = [];
+      setPendingList([]);
+      setActivePendingId(null);
+      setAttachmentEditingId(null);
+    };
+  }, [id]);
 
   function captureCameraPhoto() {
     const video = cameraVideoRef.current;
@@ -789,7 +877,7 @@ function ConversationPage() {
         toast.error("Could not capture this photo.");
         return;
       }
-      pickFile(new File([blob], `camera-${Date.now()}.jpg`, { type: "image/jpeg" }));
+      pickFile(new File([blob], `camera-${Date.now()}.jpg`, { type: "image/jpeg" }), "camera");
       setCameraOpen(false);
     }, "image/jpeg", 0.92);
   }
@@ -819,17 +907,11 @@ function ConversationPage() {
       setCameraOpen(false);
       if (blob.size > 0) {
         const extension = blob.type.includes("mp4") ? "mp4" : "webm";
-        pickFile(new File([blob], `camera-${Date.now()}.${extension}`, { type: blob.type }));
+        pickFile(new File([blob], `camera-${Date.now()}.${extension}`, { type: blob.type }), "camera");
       }
     };
     recorder.start();
     setCameraRecording(true);
-  }
-
-  function cancelPending() {
-    if (pending) URL.revokeObjectURL(pending.url);
-    setPending(null);
-    setAttachmentEditing(false);
   }
 
   async function saveEdit() {
@@ -846,19 +928,26 @@ function ConversationPage() {
     finally { setBusy(false); }
   }
 
+  /**
+   * Send every previewed attachment, one message each, in tray order.
+   * Items leave the tray only after their message is saved; on the first
+   * failure the rest stay previewed so nothing is silently lost.
+   */
   async function sendPending() {
-    if (!pending || !me) return;
-    const { file, kind, url } = pending;
+    if (!pendingListRef.current.length || !me || busy) return;
+    const items = [...pendingListRef.current];
+    const oneViewFlag = oneView;
     setBusy(true);
     try {
-      await sendAttachmentAfterUpload({
-        upload: () => uploadFile("media", file),
-        send: (path) => send(kind, null, path, file.name, null, oneView),
-        onSent: () => {
-          URL.revokeObjectURL(url);
-          setPending(null);
-        },
-      });
+      for (const [index, item] of items.entries()) {
+        const sent = await sendAttachmentAfterUpload({
+          upload: () => uploadFile("media", item.file),
+          // Only the first attachment carries the reply quote.
+          send: (path) => send(item.kind, null, path, item.file.name, null, oneViewFlag, index === 0 ? undefined : null),
+          onSent: () => removePending(item),
+        });
+        if (!sent) break;
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Upload failed");
     } finally {
@@ -908,24 +997,27 @@ function ConversationPage() {
         setReplyTo(null);
         if (oneView) setOneView(false);
         setActivity("idle");
-      } else if (scheduleTarget === "pending" && pending) {
-        const { file, kind, url } = pending;
-        const path = await uploadFile("media", file);
-        await addScheduled({
-          conversationId: id,
-          senderId: me.id,
-          kind,
-          body: null,
-          preview: file.type.startsWith("video/") ? `🎬 ${file.name}` : kind === "image" ? `📷 ${file.name}` : `📎 ${file.name}`,
-          mediaPath: path,
-          fileName: file.name,
-          durationSeconds: null,
-          oneView,
-          replyToId: replyTo?.id ?? null,
-          sendAt,
-        });
-        URL.revokeObjectURL(url);
-        setPending(null);
+      } else if (scheduleTarget === "pending" && pendingListRef.current.length) {
+        // Hold-to-schedule covers the whole tray: every previewed attachment
+        // is uploaded now and scheduled for the same time, one message each.
+        const items = [...pendingListRef.current];
+        for (const [index, item] of items.entries()) {
+          const path = await uploadFile("media", item.file);
+          await addScheduled({
+            conversationId: id,
+            senderId: me.id,
+            kind: item.kind,
+            body: null,
+            preview: item.file.type.startsWith("video/") ? `🎬 ${item.file.name}` : item.kind === "image" ? `📷 ${item.file.name}` : `📎 ${item.file.name}`,
+            mediaPath: path,
+            fileName: item.file.name,
+            durationSeconds: null,
+            oneView,
+            replyToId: index === 0 ? (replyTo?.id ?? null) : null,
+            sendAt,
+          });
+          removePending(item);
+        }
         setReplyTo(null);
         if (oneView) setOneView(false);
       } else if (scheduleTarget === "voice" && pendingVoice) {
@@ -1339,7 +1431,7 @@ function ConversationPage() {
       </div>
 
       {/* composer */}
-      <form onSubmit={submitText} onPaste={handleComposerPaste} className="border-t border-border p-3">
+      <form onSubmit={submitText} className="border-t border-border p-3">
         {replyTo && (
           <div className="mb-2 flex items-start gap-2 rounded-xl border-l-4 border-gold bg-secondary px-3 py-2 text-sm">
             <Reply className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
@@ -1350,44 +1442,112 @@ function ConversationPage() {
             <Button type="button" variant="ghost" size="icon" className="h-6 w-6" aria-label="Cancel reply" onClick={() => setReplyTo(null)}><X className="h-4 w-4" /></Button>
           </div>
         )}
-        {pending && (
+        {activePending && (
           <div className="mb-2 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 rounded-xl border border-border bg-card p-3">
             <div className="min-w-0 space-y-2">
-              {pending.kind === "image" ? (
-                <img src={pending.url} alt="Attachment preview" className="max-h-64 max-w-full rounded-lg object-contain" />
-              ) : pending.file.type.startsWith("video/") ? (
-                <video src={pending.url} className="max-h-64 w-full rounded-lg bg-black object-contain" muted playsInline controls preload="metadata" aria-label="Video attachment preview" />
+              <p className="text-xs font-medium text-muted-foreground">
+                {pendingList.length > 1
+                  ? `${pendingList.length} attachments ready — tap a thumbnail to preview it`
+                  : activePending.source === "paste"
+                    ? "Pasted attachment ready to send"
+                    : activePending.source === "camera"
+                      ? "Camera capture ready to send"
+                      : "Attachment ready to send"}
+              </p>
+              {activePending.kind === "image" ? (
+                <img src={activePending.url} alt="Attachment preview" className="max-h-64 max-w-full rounded-lg object-contain" />
+              ) : activePending.file.type.startsWith("video/") ? (
+                <video key={activePending.id} src={activePending.url} className="max-h-64 w-full rounded-lg bg-black object-contain" muted playsInline controls preload="metadata" aria-label="Video attachment preview" />
               ) : (
                 <span className="flex h-20 w-20 items-center justify-center rounded-lg bg-secondary">
-                <FileText className="h-6 w-6" />
+                  <FileText className="h-6 w-6" />
                 </span>
               )}
-              <p className="truncate text-sm font-medium">{pending.file.name}</p>
+              {pendingList.length > 1 && (
+                <div className="flex flex-wrap gap-2" aria-label="Attachments waiting to send">
+                  {pendingList.map((item) => (
+                    <span key={item.id} className="relative inline-block">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setActivePendingId(item.id)}
+                        aria-label={`Preview ${item.file.name}`}
+                        aria-pressed={item.id === activePending.id}
+                        className={cn(
+                          "block h-14 w-14 overflow-hidden rounded-lg border border-border bg-secondary",
+                          item.id === activePending.id && "ring-2 ring-gold",
+                        )}
+                      >
+                        {item.kind === "image" ? (
+                          <img src={item.url} alt="" className="h-full w-full object-cover" />
+                        ) : item.file.type.startsWith("video/") ? (
+                          <video src={item.url} muted playsInline preload="metadata" className="h-full w-full object-cover" aria-hidden />
+                        ) : (
+                          <span className="flex h-full w-full items-center justify-center">
+                            <FileText className="h-5 w-5" />
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => removePending(item)}
+                        aria-label={`Remove ${item.file.name}`}
+                        className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-destructive-foreground disabled:opacity-50"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <p className="truncate text-sm font-medium">
+                {activePending.file.name}
+                <span className="ml-2 font-normal text-muted-foreground">
+                  {activePending.file.size >= 1024 * 1024
+                    ? `${(activePending.file.size / (1024 * 1024)).toFixed(1)} MB`
+                    : `${Math.max(1, Math.round(activePending.file.size / 1024))} KB`}
+                </span>
+              </p>
               <div className="flex flex-wrap gap-2">
-                {(pending.kind === "image" || pending.file.type.startsWith("video/")) && <Button type="button" size="sm" variant="outline" onClick={() => setAttachmentEditing(true)}>{pending.kind === "image" ? <Crop className="mr-1 h-4 w-4" /> : <Scissors className="mr-1 h-4 w-4" />}{pending.kind === "image" ? "Crop" : "Trim"}</Button>}
-              <Button
-                type="button"
-                size="sm"
-                variant={oneView ? "default" : "secondary"}
-                aria-pressed={oneView}
-                aria-label="Toggle one view for this attachment"
-                className="mt-1.5"
-                onClick={() => setOneView((v) => !v)}
-              >
-                <Eye className="mr-1.5 h-4 w-4" /> {oneView ? "One view: on" : "One view: off"}
-              </Button>
+                {(activePending.kind === "image" || activePending.file.type.startsWith("video/")) && (
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setAttachmentEditingId(activePending.id)}>
+                    {activePending.kind === "image" ? <Crop className="mr-1 h-4 w-4" /> : <Scissors className="mr-1 h-4 w-4" />}
+                    {activePending.kind === "image" ? "Crop" : "Trim"}
+                  </Button>
+                )}
+                {activePending.source === "camera" && (
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => retakePending(activePending)}>
+                    <RotateCcw className="mr-1 h-4 w-4" /> Retake
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={oneView ? "default" : "secondary"}
+                  aria-pressed={oneView}
+                  aria-label="Toggle one view for these attachments"
+                  onClick={() => setOneView((v) => !v)}
+                >
+                  <Eye className="mr-1.5 h-4 w-4" /> {oneView ? "One view: on" : "One view: off"}
+                </Button>
               </div>
             </div>
             <div className="flex flex-col gap-1.5">
               <LongPressSendButton
                 busy={busy}
-                label="Send attachment — hold 3 seconds to schedule"
+                label={
+                  pendingList.length > 1
+                    ? `Send ${pendingList.length} attachments — hold 3 seconds to schedule`
+                    : "Send attachment — hold 3 seconds to schedule"
+                }
                 onSend={() => void sendPending()}
                 onLongPress={() => setScheduleTarget("pending")}
               >
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                {pendingList.length > 1 ? ` Send (${pendingList.length})` : " Send"}
               </LongPressSendButton>
-              <Button type="button" size="sm" variant="ghost" onClick={cancelPending} aria-label="Cancel attachment">
+              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={cancelPending} aria-label="Cancel attachments">
                 <X className="h-4 w-4" /> Cancel
               </Button>
             </div>
@@ -1462,8 +1622,8 @@ function ConversationPage() {
                 />
               </Popover>
             )}
-            <input type="file" accept="image/*,video/*" className="hidden" id={`img-${id}`} onChange={(e) => { const f = e.target.files?.[0]; if (f) pickFile(f); e.currentTarget.value = ""; }} />
-            <input type="file" className="hidden" id={`file-${id}`} onChange={(e) => { const f = e.target.files?.[0]; if (f) pickFile(f); e.currentTarget.value = ""; }} />
+            <input type="file" accept="image/*,video/*" multiple className="hidden" id={`img-${id}`} onChange={(e) => { addPendingFiles(Array.from(e.target.files ?? []), "file"); e.currentTarget.value = ""; }} />
+            <input type="file" multiple className="hidden" id={`file-${id}`} onChange={(e) => { addPendingFiles(Array.from(e.target.files ?? []), "file"); e.currentTarget.value = ""; }} />
             <Button type="button" variant="ghost" size="icon" aria-label="Take photo or video" onClick={() => setCameraOpen(true)}>
               <Camera className="h-5 w-5" />
             </Button>
@@ -1505,6 +1665,7 @@ function ConversationPage() {
               </div>
             ) : (
               <Input
+                data-chat-composer="true"
                 value={text}
                 onChange={(e) => {
                   setText(e.target.value);
@@ -1542,9 +1703,11 @@ function ConversationPage() {
             ? text.trim().slice(0, 80)
             : scheduleTarget === "voice"
               ? `🎤 Voice note (${pendingVoice ? formatDuration(pendingVoice.duration) : ""})`
-              : pending
-                ? `📎 ${pending.file.name}`
-                : ""
+              : pendingList.length > 1
+                ? `📎 ${pendingList.length} attachments`
+                : activePending
+                  ? `📎 ${activePending.file.name}`
+                  : ""
         }
         onConfirm={scheduleCurrent}
       />
@@ -1591,10 +1754,11 @@ function ConversationPage() {
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Capture a photo or video</DialogTitle>
-            <DialogDescription>Your capture stays here until you choose to send it.</DialogDescription>
+            <DialogDescription>After capturing, you will see a preview — send it, retake it, or cancel.</DialogDescription>
           </DialogHeader>
           <video ref={cameraVideoRef} autoPlay muted playsInline className="aspect-video w-full rounded-md bg-muted object-cover" />
           <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="ghost" disabled={cameraRecording} onClick={() => setCameraOpen(false)}>Cancel</Button>
             <Button type="button" variant="outline" disabled={!cameraReady || cameraRecording} onClick={captureCameraPhoto}>Take photo</Button>
             <Button type="button" disabled={!cameraReady} variant={cameraRecording ? "destructive" : "default"} onClick={toggleCameraRecording}>
               {cameraRecording ? "Stop video" : "Record video"}
@@ -1602,7 +1766,26 @@ function ConversationPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {pending && attachmentEditing && <Suspense fallback={<p className="p-4">Loading attachment…</p>}><AttachmentEditor file={pending.file} url={pending.url} onClose={() => setAttachmentEditing(false)} onApply={file => { URL.revokeObjectURL(pending.url); setPending({ file, kind: file.type.startsWith("image/") ? "image" : "file", url: URL.createObjectURL(file) }); }} /></Suspense>}
+      {editingPending && (
+        <Suspense fallback={<p className="p-4">Loading attachment…</p>}>
+          <AttachmentEditor
+            file={editingPending.file}
+            url={editingPending.url}
+            onClose={() => setAttachmentEditingId(null)}
+            onApply={(file) => {
+              const edited = normalizeAttachmentFile(file);
+              URL.revokeObjectURL(editingPending.url);
+              commitPending(
+                pendingListRef.current.map((item) =>
+                  item.id === editingPending.id
+                    ? { ...item, file: edited, kind: attachmentKind(edited), url: URL.createObjectURL(edited) }
+                    : item,
+                ),
+              );
+            }}
+          />
+        </Suspense>
+      )}
       <Dialog open={!!editing} onOpenChange={open => { if (!open && !busy) setEditing(null); }}><DialogContent><DialogHeader><DialogTitle>Edit message</DialogTitle></DialogHeader><Textarea aria-label="Edited message" value={editText} onChange={e => setEditText(e.target.value)} maxLength={10000} /><DialogFooter><Button variant="ghost" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button><Button disabled={busy || !editText.trim()} onClick={saveEdit}>Save changes</Button></DialogFooter></DialogContent></Dialog>
       <Dialog open={wallpaperOpen} onOpenChange={setWallpaperOpen}>
         <DialogContent className="sm:max-w-md">

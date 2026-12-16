@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { HardDrive, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cleanupStorage, getStorageReport } from "@/lib/storage-cleanup.functions";
+import { ownerOfFile } from "@/lib/storage-cleanup-rules";
 import { Button } from "@/components/ui/button";
 
 const AUTO_KEY = "storage-auto-cleanup-at";
@@ -15,7 +16,7 @@ function size(n: number) {
   return `${n} B`;
 }
 
-export function StorageFiles({ emailFor }: { emailFor: (id: string | null) => string }) {
+export function StorageFiles({ emailFor, search = "" }: { emailFor: (id: string | null) => string; search?: string }) {
   const load = useServerFn(getStorageReport);
   const clean = useServerFn(cleanupStorage);
   const qc = useQueryClient();
@@ -48,7 +49,8 @@ export function StorageFiles({ emailFor }: { emailFor: (id: string | null) => st
   }, []);
 
   const files = q.data?.files ?? [];
-  const shown = files.filter((f) => filter === "all" || (filter === "linked" ? f.linked : !f.linked));
+  const q2 = search.trim().toLowerCase();
+  const shown = files.filter((f) => (filter === "all" || (filter === "linked" ? f.linked : !f.linked)) && (!q2 || f.name.toLowerCase().includes(q2) || f.bucket.includes(q2) || emailFor(ownerOfFile(f)).toLowerCase().includes(q2)));
   const total = files.reduce((s, f) => s + Number(f.size), 0);
   const unused = files.filter((f) => f.removable).length;
 
@@ -63,7 +65,7 @@ export function StorageFiles({ emailFor }: { emailFor: (id: string | null) => st
           {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}Clean up now
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">Unused files are removed automatically once a day while staff use the panel. New uploads get 24 hours before they count as unused, and chat wallpapers are always kept.</p>
+      <p className="text-xs text-muted-foreground">Unused files are removed automatically once a day while staff use the panel, and a member's unused files are also removed when their Premium is revoked. Files still used anywhere, new uploads (24 hours) and chat wallpapers are always kept; Premium-revoke cleanup also keeps payment proofs.</p>
       <div className="flex gap-2">
         {(["all", "linked", "unlinked"] as const).map((f) => (
           <Button key={f} size="sm" variant={filter === f ? "default" : "secondary"} onClick={() => setFilter(f)}>{f === "all" ? "All" : f === "linked" ? "In use" : "Not linked"}</Button>
@@ -73,7 +75,7 @@ export function StorageFiles({ emailFor }: { emailFor: (id: string | null) => st
         <div className="divide-y divide-border">
           {shown.map((f) => (
             <div key={`${f.bucket}/${f.name}`} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-              <div className="min-w-0"><p className="break-all font-medium">{f.name.split("/").pop()}</p><p className="text-xs text-muted-foreground">{f.bucket} · {size(Number(f.size))} · {emailFor(f.owner)} · {new Date(f.created_at).toLocaleString()}</p></div>
+              <div className="min-w-0"><p className="break-all font-medium" title={f.name}>{f.name.split("/").pop()}</p><p className="text-xs text-muted-foreground">{f.bucket} · {size(Number(f.size))} · {emailFor(ownerOfFile(f))} · {new Date(f.created_at).toLocaleString()}</p></div>
               <span className={f.linked ? "text-xs text-primary" : "text-xs text-destructive"}>{f.linked ? "In use" : f.removable ? "Unused" : "Not linked yet"}</span>
             </div>
           ))}
