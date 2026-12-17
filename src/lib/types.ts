@@ -46,6 +46,8 @@ export interface ConversationMember {
 }
 
 export interface Message {
+  /** Client-only send state for optimistic/outbox messages. */
+  client_status?: "sending" | "queued" | undefined;
   edited_at?: string | null;
   reply_to_id?: string | null;
   id: string;

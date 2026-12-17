@@ -88,6 +88,15 @@ import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { ChatPicker } from "@/components/chat-picker";
 import { LongPressSendButton, SchedulePickerDialog, ScheduledCountButton, ScheduledListDialog } from "@/components/schedule-message";
 import { addScheduled, formatScheduleTime } from "@/lib/scheduled-messages";
+import {
+  isDuplicateInsert,
+  loadOutbox,
+  removeFromOutbox,
+  retryDelayMs,
+  saveOutbox,
+  upsertOutbox,
+  type OutboxEntry,
+} from "@/lib/message-outbox";
 
 import { ReactionChips, ReactionPicker, toggleReaction, useConversationReactions, type Reaction } from "@/components/message-reactions";
 const AttachmentEditor = lazy(() => import("@/components/attachment-editor").then(m => ({ default: m.AttachmentEditor })));
@@ -343,6 +352,12 @@ function ConversationPage() {
   const messages = useQuery({
     queryKey: ["messages", id],
     enabled: !!me,
+    // Polling fallback: on slow/flaky networks realtime can silently drop,
+    // so refetch regularly and on reconnect. Realtime still gives instant
+    // delivery when it works; dedupe by id prevents doubles.
+    refetchInterval: 8_000,
+    refetchOnReconnect: true,
+    refetchOnWindowFocus: true,
     queryFn: async (): Promise<Message[]> => {
       const { data, error } = await supabase
         .from("messages")
@@ -363,7 +378,7 @@ function ConversationPage() {
       });
       void markDelivered(visible);
       void markSeen(visible);
-      return Promise.all(visible.map(async (r) => {
+      const decrypted = await Promise.all(visible.map(async (r) => {
         let body = await decryptStoredText(id, mine, r.body);
         if (!body && r.body?.startsWith("enc:")) {
           const copies = await supabase.from("message_key_copies").select("body").eq("message_id", r.id);
@@ -371,6 +386,11 @@ function ConversationPage() {
         }
         return { ...r, body };
       }));
+      // Keep not-yet-sent outbox messages visible across polling refetches.
+      const queued = loadOutbox()
+        .filter((e) => e.conversationId === id && e.senderId === mine && !decrypted.some((m) => m.id === e.id))
+        .map((e) => optimisticMessage(e, "queued"));
+      return [...decrypted, ...queued].sort((a, b) => a.created_at.localeCompare(b.created_at));
     },
   });
 
@@ -613,38 +633,147 @@ function ConversationPage() {
     void navigate({ to: "/chat/$id", params: { id }, search: {}, replace: true });
   }, [autoCall, me, isDm, other, chatBlocked, call, id, navigate]);
 
-  async function send(kind: Message["kind"], body: string | null, mediaUrl: string | null, fileName: string | null, duration: number | null, oneViewFlag = oneView, replyToId?: string | null) {
-    if (!me) return false;
-    const stored = body ? await encryptText(id, me.id, body) : null;
+  function optimisticMessage(entry: OutboxEntry, status: "sending" | "queued"): Message {
+    return {
+      id: entry.id,
+      conversation_id: entry.conversationId,
+      sender_id: entry.senderId,
+      body: entry.body,
+      kind: entry.kind,
+      media_url: entry.mediaUrl,
+      file_name: entry.fileName,
+      duration_seconds: entry.durationSeconds,
+      one_view: entry.oneView,
+      deleted_for_everyone: false,
+      created_at: entry.createdAt,
+      reply_to_id: entry.replyToId,
+      client_status: status,
+      profiles: me as Message["profiles"],
+      message_deletes: [],
+      message_views: [],
+      message_deliveries: [],
+    };
+  }
+
+  function showOptimistic(entry: OutboxEntry, status: "sending" | "queued") {
+    qc.setQueryData<Message[]>(["messages", id], (cur) => {
+      const list = cur ?? [];
+      const rest = list.filter((m) => m.id !== entry.id);
+      return [...rest, optimisticMessage(entry, status)].sort((a, b) =>
+        a.created_at.localeCompare(b.created_at),
+      );
+    });
+  }
+
+  /** One delivery attempt. Returns true when the row is in the database. */
+  async function deliver(entry: OutboxEntry): Promise<boolean> {
+    const stored = entry.body ? await encryptText(entry.conversationId, entry.senderId, entry.body) : null;
     const { data, error } = await supabase
       .from("messages")
       .insert({
-        conversation_id: id,
-        sender_id: me.id,
+        id: entry.id,
+        conversation_id: entry.conversationId,
+        sender_id: entry.senderId,
         body: stored,
-        kind,
-        media_url: mediaUrl,
-        file_name: fileName,
-        duration_seconds: duration,
-        one_view: oneViewFlag,
-        reply_to_id: replyToId !== undefined ? replyToId : (replyTo?.id ?? null),
+        kind: entry.kind,
+        media_url: entry.mediaUrl,
+        file_name: entry.fileName,
+        duration_seconds: entry.durationSeconds,
+        one_view: entry.oneView,
+        reply_to_id: entry.replyToId,
       })
       .select("*, profiles!messages_sender_id_fkey(*), message_deletes(user_id), message_views(user_id), message_deliveries(user_id)")
       .single();
     if (error) {
-      toast.error(error.message);
-      return false;
+      // A retry of a send that actually landed conflicts on the client id —
+      // that means delivered, not failed. Never create a duplicate.
+      if (isDuplicateInsert(error)) return true;
+      throw error;
     }
+    const row = data as unknown as Message;
+    const decrypted = { ...row, body: entry.body ?? (await decryptStoredText(id, entry.senderId, row.body)) };
+    qc.setQueryData<Message[]>(["messages", id], (cur) => {
+      const rest = (cur ?? []).filter((m) => m.id !== row.id);
+      return [...rest, decrypted].sort((a, b) => a.created_at.localeCompare(b.created_at));
+    });
+    return true;
+  }
+
+  const flushingRef = useRef(false);
+  async function flushOutbox() {
+    if (!me || flushingRef.current) return;
+    flushingRef.current = true;
+    try {
+      for (const entry of loadOutbox().filter((e) => e.senderId === me.id)) {
+        try {
+          await deliver(entry);
+          saveOutbox(removeFromOutbox(loadOutbox(), entry.id));
+          if (entry.conversationId === id) {
+            qc.setQueryData<Message[]>(["messages", id], (cur) =>
+              (cur ?? []).map((m) => (m.id === entry.id ? { ...m, client_status: undefined } : m)),
+            );
+          }
+        } catch {
+          const bumped = { ...entry, attempts: entry.attempts + 1 };
+          saveOutbox(upsertOutbox(loadOutbox(), bumped));
+          if (entry.conversationId === id) showOptimistic(bumped, "queued");
+          window.setTimeout(() => void flushOutbox(), retryDelayMs(bumped.attempts));
+        }
+      }
+      qc.invalidateQueries({ queryKey: ["conversations"] });
+    } finally {
+      flushingRef.current = false;
+    }
+  }
+
+  // Flush queued messages on open, when the network returns, and periodically.
+  useEffect(() => {
+    if (!me) return;
+    void flushOutbox();
+    const onOnline = () => void flushOutbox();
+    window.addEventListener("online", onOnline);
+    const timer = window.setInterval(() => void flushOutbox(), 15_000);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me?.id, id]);
+
+  async function send(kind: Message["kind"], body: string | null, mediaUrl: string | null, fileName: string | null, duration: number | null, oneViewFlag = oneView, replyToId?: string | null) {
+    if (!me) return false;
+    const entry: OutboxEntry = {
+      id: crypto.randomUUID(),
+      conversationId: id,
+      senderId: me.id,
+      kind,
+      body,
+      mediaUrl,
+      fileName,
+      durationSeconds: duration,
+      oneView: oneViewFlag,
+      replyToId: replyToId !== undefined ? replyToId : (replyTo?.id ?? null),
+      createdAt: new Date().toISOString(),
+      attempts: 0,
+    };
+    // Optimistic: the message appears instantly, even on a slow network.
+    showOptimistic(entry, "sending");
     setReplyTo(null);
     if (oneViewFlag) setOneView(false);
-    const row = data as unknown as Message;
-    const current = qc.getQueryData<Message[]>(["messages", id]) ?? [];
-    if (!current.some((m) => m.id === row.id)) {
-      const decrypted = { ...row, body: await decryptStoredText(id, me.id, row.body) };
-      qc.setQueryData<Message[]>(["messages", id], [...current, decrypted]);
+    try {
+      await deliver(entry);
+      qc.invalidateQueries({ queryKey: ["conversations"] });
+      return true;
+    } catch {
+      // Slow/offline/encryption-not-ready: keep it queued and retry
+      // automatically instead of losing the message.
+      const queued = { ...entry, attempts: 1 };
+      saveOutbox(upsertOutbox(loadOutbox(), queued));
+      showOptimistic(queued, "queued");
+      toast("Message queued — it will send automatically when the connection improves");
+      window.setTimeout(() => void flushOutbox(), retryDelayMs(1));
+      return true;
     }
-    qc.invalidateQueries({ queryKey: ["conversations"] });
-    return true;
   }
 
   const fullHistory = useQuery({
@@ -2099,7 +2228,13 @@ function MessageBubble({
         )}
         <div className={cn("mt-0.5 flex items-center justify-end gap-1 text-[10px]", stickerish ? "text-muted-foreground" : mine ? "text-primary-foreground/70" : "text-muted-foreground")}>
           {formatClockTime(message.created_at)}
-          {mine && <span className={cn(receipt === "seen" && "rounded-full bg-tick-seen-bg px-0.5")}><Ticks state={receipt} /></span>}
+          {mine && message.client_status ? (
+            <span aria-label={message.client_status === "queued" ? "Queued, will send automatically" : "Sending"}>
+              {message.client_status === "queued" ? "🕐 queued" : "…"}
+            </span>
+          ) : mine ? (
+            <span className={cn(receipt === "seen" && "rounded-full bg-tick-seen-bg px-0.5")}><Ticks state={receipt} /></span>
+          ) : null}
         </div>
       </div>
       <ReactionChips reactions={reactions} meId={meId} names={nameOf} mine={mine} onPick={(e) => onReact(e, myReaction)} />

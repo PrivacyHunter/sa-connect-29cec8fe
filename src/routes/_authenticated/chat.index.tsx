@@ -76,6 +76,9 @@ function ChatListPage() {
   const unreadTotal = totalUnread(unreadCounts);
   const conversations = useQuery({
     queryKey: ["conversations"],
+    // Slow-network fallback so new messages still surface in the list.
+    refetchInterval: 10_000,
+    refetchOnReconnect: true,
     queryFn: async (): Promise<Conversation[]> => {
       const { data, error } = await supabase
         .from("conversations")
