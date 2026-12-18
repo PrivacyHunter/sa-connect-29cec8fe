@@ -163,7 +163,48 @@ export async function ensureNotificationPermission() {
   }
 }
 
-/** Browser notification, shown when the tab is in the background. */
+export interface NotifyVisibility {
+  hidden: boolean;
+  hasFocus: boolean;
+  isNativeApp: boolean;
+  /** Set by the Android shell (v1.6+); undefined on older APKs / web. */
+  nativeForeground?: boolean | undefined;
+}
+
+/**
+ * Whether a system (outside-the-app) notification should fire.
+ * Android WebView keeps document.hidden === false in the background (we
+ * deliberately never pause the WebView so realtime stays alive), so gating
+ * on document.hidden alone meant native notifications NEVER fired. The
+ * shell now reports foreground state; on older APKs native always notifies
+ * (the caller already skips the currently open chat).
+ */
+export function shouldShowSystemNotification(v: NotifyVisibility): boolean {
+  if (v.nativeForeground !== undefined) return !v.nativeForeground;
+  if (v.isNativeApp) return true;
+  return v.hidden || !v.hasFocus;
+}
+
+export function isNativeApp(): boolean {
+  if (typeof window === "undefined") return false;
+  const w = window as unknown as { SANative?: { isNativeApp?: () => boolean } };
+  try {
+    if (w.SANative?.isNativeApp?.()) return true;
+  } catch { /* ignore */ }
+  return /SAConnectApp/.test(navigator.userAgent);
+}
+
+export function currentNotifyVisibility(): NotifyVisibility {
+  const w = window as unknown as { __saAppForeground?: boolean };
+  return {
+    hidden: document.hidden,
+    hasFocus: typeof document.hasFocus === "function" ? document.hasFocus() : true,
+    isNativeApp: isNativeApp(),
+    nativeForeground: typeof w.__saAppForeground === "boolean" ? w.__saAppForeground : undefined,
+  };
+}
+
+/** Browser / native-shell notification. */
 export function showNotification(title: string, body: string, tag?: string) {
   try { navigator.vibrate?.([200, 100, 200]); } catch { /* ignore */ }
   if (!("Notification" in window) || Notification.permission !== "granted") return false;
