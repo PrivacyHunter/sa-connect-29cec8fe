@@ -1,8 +1,8 @@
 {
-  "downloadUrl": "https://www.mediafire.com/file/igf9dwkr6yb8b2a/SA-Connect-Native%25283%2529.apk/file",
+  "downloadUrl": "https://www.mediafire.com/file/qg0vs01a5l8bojr/SA-Connect-Native%25284%2529.apk/file",
   "forceUpdate": true,
-  "minVersionCode": 42,
-  "notes": "Safety report button with temporary suspension for sexual-content reports, plus animated canvas camera/mic/call buttons. This update is required.",
-  "versionCode": 42,
-  "versionName": "2.34"
+  "minVersionCode": 43,
+  "notes": "Required update: old version stops working until this version is installed. Includes safety report button and animated canvas buttons.",
+  "versionCode": 43,
+  "versionName": "2.35"
 }
